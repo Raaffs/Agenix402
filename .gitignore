@@ -1,2 +1,6 @@
 scratchpad/*
 .env
+# Foundry
+contracts/lib/
+contracts/out/
+contracts/cache/
