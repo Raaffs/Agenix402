@@ -14,6 +14,7 @@ type Config struct {
 	EVM         string
 	EVMWS       string
 	MLDSASeed   string
+	Mnemonic	string
 }
 
 func Load(envFile string) (Config, error) {
@@ -46,6 +47,7 @@ func Load(envFile string) (Config, error) {
 	}
 
 	cfg.MLDSASeed = strings.TrimSpace(os.Getenv("QORE_MLDSA_SEED_HEX"))
+	cfg.Mnemonic = strings.TrimSpace(os.Getenv("QORE_MNEMONIC"))
 	return cfg, nil
 }
 

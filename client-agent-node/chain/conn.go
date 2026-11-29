@@ -2,12 +2,20 @@ package chain
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"net/http"
+	"strconv"
 	"time"
 
-	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/client"
 	"qore402/config"
+
+	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/accounts"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/authenticator"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/client"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/messages"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/tx"
 )
 
 type Conn interface {
@@ -65,4 +73,90 @@ func (q *qoreConn) Ping(ctx context.Context) error {
 		return fmt.Errorf("rpc /status returned %d", resp.StatusCode)
 	}
 	return nil
+}
+
+func (q *qoreConn) OpenEVMWindow(
+	ctx context.Context,
+	sender string,
+	blocks uint64,
+	maxTxs uint64,
+	maxValueUQOR string,
+	hybridParams tx.BroadcastHybridParams,
+) (error) {
+
+	acc,err:=accounts.DeriveNativeAccount(q.cfg.Mnemonic,0)
+	if err!=nil{
+		return fmt.Errorf("failed to derive native account %w",err)
+	}
+	pqcKey,err:=authenticator.DerivePQCCanonical(acc.Address,q.cfg.Mnemonic);if err!=nil{
+		return fmt.Errorf("failed to derive pqc key pair %w",err)
+	}
+	msg, err := messages.NewOpenEVMWindow(sender, blocks, maxTxs, maxValueUQOR)
+	if err != nil {
+		return  fmt.Errorf("invalid open evm window params: %w", err)
+	}
+
+	accountNumber, sequenceNumber, err := q.getAccountDetails(ctx,acc.Address);if err != nil {
+		return fmt.Errorf("failed to fetch account: %v", err)
+	}
+
+
+	_,err=tx.BroadcastHybridAndWait(tx.BroadcastHybridParams{Build: tx.BuildHybridMessagesParams{
+		Account: acc,
+		PQCKeypair: pqcKey,
+		Messages: []sdk.Msg{msg},
+		Fee:      tx.Fee{Gas: tx.GasAuto},
+		ChainID: q.ChainID(),
+		AccountNumber: accountNumber,
+		Sequence: sequenceNumber,
+	},
+		RestURL: q.cfg.REST,
+	})
+	return nil 
+}
+
+
+func (q *qoreConn) getAccountDetails(ctx context.Context, acc string) (uint64, uint64, error) {
+	url := fmt.Sprintf("%s/cosmos/auth/v1beta1/accounts/%s", q.cfg.REST, acc)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, 0, fmt.Errorf("build account request for %s: %w", acc, err)
+	}
+
+	resp, err := q.http.Do(req)
+	if err != nil {
+		return 0, 0, fmt.Errorf("query account %s: %w", acc, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusNotFound {
+		return 0, 0, fmt.Errorf("account %s not found on-chain yet (fund the address first)", acc)
+	}
+	if resp.StatusCode != http.StatusOK {
+		return 0, 0, fmt.Errorf("query account %s: unexpected status %d", acc, resp.StatusCode)
+	}
+
+	var parsed authAccountResponse
+	if err := json.NewDecoder(resp.Body).Decode(&parsed); err != nil {
+		return 0, 0, fmt.Errorf("decode account %s response: %w", acc, err)
+	}
+
+	accountNumber, err := strconv.ParseUint(parsed.Account.AccountNumber, 10, 64)
+	if err != nil {
+		return 0, 0, fmt.Errorf("parse account_number %q for %s: %w", parsed.Account.AccountNumber, acc, err)
+	}
+
+	sequence, err := strconv.ParseUint(parsed.Account.Sequence, 10, 64)
+	if err != nil {
+		return 0, 0, fmt.Errorf("parse sequence %q for %s: %w", parsed.Account.Sequence, acc, err)
+	}
+
+	return accountNumber, sequence, nil
+}
+type authAccountResponse struct {
+	Account struct {
+		Address       string `json:"address"`
+		AccountNumber string `json:"account_number"`
+		Sequence      string `json:"sequence"`
+	} `json:"account"`
 }
