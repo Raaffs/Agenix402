@@ -18,7 +18,7 @@ type OpenTxResult struct {
 	Receipt *types.Receipt
 }
 
-func (q *qoreConn) newTxChannel(ctx context.Context, txChannelAddr common.Address) (*txchannel.TxChannel, *ethclient.Client, error) {
+func (q *QoreConn) newTxChannel(ctx context.Context, txChannelAddr common.Address) (*txchannel.TxChannel, *ethclient.Client, error) {
 	ethClient, err := ethclient.DialContext(ctx, q.cfg.EVM)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dial evm %s: %w", q.cfg.EVM, err)
@@ -33,7 +33,7 @@ func (q *qoreConn) newTxChannel(ctx context.Context, txChannelAddr common.Addres
 
 // OpenTx calls openTx(agent, inputHash, mode) on TxChannel, waits for mining,
 // and returns the transaction hash, emitted txId, and receipt.
-func (q *qoreConn) OpenTx(
+func (q *QoreConn) OpenTx(
 	ctx context.Context,
 	txChannelAddr common.Address,
 	privateKey *ecdsa.PrivateKey,

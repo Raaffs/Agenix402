@@ -24,7 +24,7 @@ type Conn interface {
 	Config() config.Config
 }
 
-type qoreConn struct {
+type QoreConn struct {
 	cfg  config.Config
 	sdk  *client.Client
 	http *http.Client
@@ -43,22 +43,22 @@ func Dial(cfg config.Config) (Conn, error) {
 		return nil, fmt.Errorf("dial %s: %w", cfg.Target, err)
 	}
 
-	return &qoreConn{
+	return &QoreConn{
 		cfg:  cfg,
 		sdk:  c,
 		http: &http.Client{Timeout: 5 * time.Second},
 	}, nil
 }
 
-func (q *qoreConn) Config() config.Config {
+func (q *QoreConn) Config() config.Config {
 	return q.cfg
 }
 
-func (q *qoreConn) ChainID() string {
+func (q *QoreConn) ChainID() string {
 	return q.sdk.Network.ChainID
 }
 
-func (q *qoreConn) Ping(ctx context.Context) error {
+func (q *QoreConn) Ping(ctx context.Context) error {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, q.cfg.RPC+"/status", nil)
 	if err != nil {
 		return err
@@ -75,7 +75,7 @@ func (q *qoreConn) Ping(ctx context.Context) error {
 	return nil
 }
 
-func (q *qoreConn) OpenEVMWindow(
+func (q *QoreConn) OpenEVMWindow(
 	ctx context.Context,
 	sender string,
 	blocks uint64,
@@ -96,10 +96,9 @@ func (q *qoreConn) OpenEVMWindow(
 		return  fmt.Errorf("invalid open evm window params: %w", err)
 	}
 
-	accountNumber, sequenceNumber, err := q.getAccountDetails(ctx,acc.Address);if err != nil {
+	accountNumber, sequenceNumber, err := GetAccountDetails(ctx,acc.Address,q.cfg.REST);if err != nil {
 		return fmt.Errorf("failed to fetch account: %v", err)
 	}
-
 
 	_,err=tx.BroadcastHybridAndWait(tx.BroadcastHybridParams{Build: tx.BuildHybridMessagesParams{
 		Account: acc,
@@ -116,14 +115,14 @@ func (q *qoreConn) OpenEVMWindow(
 }
 
 
-func (q *qoreConn) getAccountDetails(ctx context.Context, acc string) (uint64, uint64, error) {
-	url := fmt.Sprintf("%s/cosmos/auth/v1beta1/accounts/%s", q.cfg.REST, acc)
+func GetAccountDetails(ctx context.Context, acc string, rest string) (uint64, uint64, error) {
+	url := fmt.Sprintf("%s/cosmos/auth/v1beta1/accounts/%s", rest, acc)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
 	if err != nil {
 		return 0, 0, fmt.Errorf("build account request for %s: %w", acc, err)
 	}
-
-	resp, err := q.http.Do(req)
+	h:=http.Client{}
+	resp, err := h.Do(req)
 	if err != nil {
 		return 0, 0, fmt.Errorf("query account %s: %w", acc, err)
 	}
@@ -153,6 +152,7 @@ func (q *qoreConn) getAccountDetails(ctx context.Context, acc string) (uint64, u
 
 	return accountNumber, sequence, nil
 }
+
 type authAccountResponse struct {
 	Account struct {
 		Address       string `json:"address"`

@@ -17,7 +17,7 @@ type RegisteredAgent struct {
 	AgentCardURI string
 }
 
-func (q *qoreConn) newAgentRegistry(ctx context.Context, registryAddr common.Address) (*agentregistry.AgentRegistry, *ethclient.Client, error) {
+func (q *QoreConn) newAgentRegistry(ctx context.Context, registryAddr common.Address) (*agentregistry.AgentRegistry, *ethclient.Client, error) {
 	ethClient, err := ethclient.DialContext(ctx, q.cfg.EVM)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dial evm %s: %w", q.cfg.EVM, err)
@@ -31,7 +31,7 @@ func (q *qoreConn) newAgentRegistry(ctx context.Context, registryAddr common.Add
 }
 // FindRegisteredAgents queries AgentRegistered events from AgentRegistry and
 // enriches each agent with its latest on-chain trust score.
-func (q *qoreConn) FindRegisteredAgents(
+func (q *QoreConn) FindRegisteredAgents(
 	ctx context.Context,
 	registryAddr common.Address, 
 	startBlock uint64, 
@@ -72,7 +72,7 @@ func (q *qoreConn) FindRegisteredAgents(
 	return agents, nil
 }
 // GetLatestAgentTrustScore calls getLatestAgentTrustScore(agent) on AgentRegistry.
-func (q *qoreConn) GetLatestAgentTrustScore(ctx context.Context, registryAddr, agentAddr common.Address) (*big.Int, error) {
+func (q *QoreConn) GetLatestAgentTrustScore(ctx context.Context, registryAddr, agentAddr common.Address) (*big.Int, error) {
 	reg, ethClient, err := q.newAgentRegistry(ctx, registryAddr)
 	if err != nil {
 		return nil, err
