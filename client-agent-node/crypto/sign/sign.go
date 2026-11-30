@@ -3,6 +3,7 @@ package sign
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"qore402/chain"
 
@@ -107,8 +108,17 @@ func (w *AgentWallet) Address() string {
 func (w *AgentWallet) ChainID() string {
 	return w.chainID
 }
+func (w *AgentWallet)GetMLDSAAndECDSAPublicKey()([]byte,[]byte){
+	return w.pqcKey.PublicKey,w.account.PublicKey
+}
 
-func (w *AgentWallet) BuildOfflineHybridTx(to string, amount string, sequence uint64) ([]byte, error) {
+
+func (w *AgentWallet) BuildOfflineHybridTx(
+	to string, 
+	amount string, 
+	sequence uint64,
+
+) ([]byte, error) {
 
 	feeAmount :=  w.defaultFeeAmount
 	
@@ -143,8 +153,18 @@ func (w *AgentWallet) BuildOfflineHybridTx(to string, amount string, sequence ui
 	if err != nil {
 		return nil, fmt.Errorf("build hybrid tx: %w", err)
 	}
+	tx.BroadcastHybridAndWait(tx.BroadcastHybridParams{
+		Build: tx.BuildHybridMessagesParams{
 
-	return built.TxRawBytes, nil
+		},
+	})
+	payload, err := json.Marshal(built)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal built tx: %w", err)
+	}
+
+	return payload, nil
+
 }
 
 func (w *AgentWallet) SignHybridTxBase64(to string, amount string,seq uint64) (string, error) {
@@ -168,7 +188,6 @@ func parseAmount(denom ,amountStr string) (sdk.Coins, error) {
 	if !ok || !amt.IsPositive() {
 		return nil, fmt.Errorf("invalid amount: %s", amountStr)
 	}
-
 	// sdk.NewCoin expects (denom string, amount math.Int)
 	return sdk.NewCoins(sdk.NewCoin(denom, amt)), nil
 }

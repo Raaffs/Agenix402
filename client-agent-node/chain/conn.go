@@ -82,36 +82,42 @@ func (q *QoreConn) OpenEVMWindow(
 	maxTxs uint64,
 	maxValueUQOR string,
 	hybridParams tx.BroadcastHybridParams,
-) (error) {
-
-	acc,err:=accounts.DeriveNativeAccount(q.cfg.Mnemonic,0)
-	if err!=nil{
-		return fmt.Errorf("failed to derive native account %w",err)
+) ([]byte, error) {
+	acc, err := accounts.DeriveNativeAccount(q.cfg.Mnemonic, 0)
+	if err != nil {
+		return nil, fmt.Errorf("failed to derive native account %w", err)
 	}
-	pqcKey,err:=authenticator.DerivePQCCanonical(acc.Address,q.cfg.Mnemonic);if err!=nil{
-		return fmt.Errorf("failed to derive pqc key pair %w",err)
+	pqcKey, err := authenticator.DerivePQCCanonical(acc.Address, q.cfg.Mnemonic)
+	if err != nil {
+		return nil, fmt.Errorf("failed to derive pqc key pair %w", err)
 	}
 	msg, err := messages.NewOpenEVMWindow(sender, blocks, maxTxs, maxValueUQOR)
 	if err != nil {
-		return  fmt.Errorf("invalid open evm window params: %w", err)
+		return nil, fmt.Errorf("invalid open evm window params: %w", err)
 	}
 
-	accountNumber, sequenceNumber, err := GetAccountDetails(ctx,acc.Address,q.cfg.REST);if err != nil {
-		return fmt.Errorf("failed to fetch account: %v", err)
+	accountNumber, sequenceNumber, err := GetAccountDetails(ctx, acc.Address, q.cfg.REST)
+	if err != nil {
+		return nil, fmt.Errorf("failed to fetch account: %v", err)
 	}
-
-	_,err=tx.BroadcastHybridAndWait(tx.BroadcastHybridParams{Build: tx.BuildHybridMessagesParams{
-		Account: acc,
-		PQCKeypair: pqcKey,
-		Messages: []sdk.Msg{msg},
-		Fee:      tx.Fee{Gas: tx.GasAuto},
-		ChainID: q.ChainID(),
+	receipt, err := tx.BuildHybridMessages(tx.BuildHybridMessagesParams{
+		Account:       acc,
+		PQCKeypair:    pqcKey,
+		Messages:      []sdk.Msg{msg},
+		Fee:           tx.Fee{Gas: tx.GasAuto},
+		ChainID:       q.ChainID(),
 		AccountNumber: accountNumber,
-		Sequence: sequenceNumber,
-	},
-		RestURL: q.cfg.REST,
+		Sequence:      sequenceNumber,
 	})
-	return nil 
+	if err != nil {
+		return nil, fmt.Errorf("failed to build hybrid messages: %w", err)
+	}
+	
+	payload, err := json.Marshal(receipt)
+	if err != nil {
+		return nil, fmt.Errorf("failed to marshal built tx: %w", err)
+	}
+	return payload, nil
 }
 
 

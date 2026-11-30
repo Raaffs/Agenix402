@@ -13,11 +13,9 @@ import (
 	"qore402/crypto/sign"
 )
 
-const microPerQOR int64 = 1_000_000
-
-// Call 1 -> "1000000" uqor (1 QOR), Call 2 -> "2000000" uqor (2 QOR), etc.
-func nextUQORAmount(callIndex int64) string {
-	return strconv.FormatInt(callIndex*microPerQOR, 10)
+// Call 1 -> 1 * baseAmount, Call 2 -> 2 * baseAmount, etc.
+func nextUQORAmount(callIndex int64, baseAmount int64) string {
+	return strconv.FormatInt(callIndex*baseAmount, 10)
 }
 
 type SessionClient struct {
@@ -64,17 +62,17 @@ func (c *SessionClient) ensureFrozenSequence(ctx context.Context) (uint64, error
 	return c.FrozenSeq, nil
 }
 
-// SendCall executes one CNN request on the current session, bumping the QOR amount by +1 QOR
-// each call while keeping the session's sequence frozen until session expiry or completion.
+// SendCall executes one CNN request on the current session, bumping the QOR amount each call
+// while keeping the session's sequence frozen until session expiry or completion.
 // Returns expired=true when the server responds with HTTP 410 Gone.
-func (c *SessionClient) SendCall(ctx context.Context, input string) (expired bool, err error) {
+func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int64) (expired bool, err error) {
 	seq, err := c.ensureFrozenSequence(ctx)
 	if err != nil {
 		return false, err
 	}
 
 	nextCall := c.CallCount + 1
-	amountUQOR := nextUQORAmount(nextCall)
+	amountUQOR := nextUQORAmount(nextCall, basePay)
 
 	doReq := func(paymentHeader string) (*http.Response, error) {
 		body, err := json.Marshal(map[string]string{"input": input})
@@ -105,7 +103,6 @@ func (c *SessionClient) SendCall(ctx context.Context, input string) (expired boo
 		return true, nil
 	}
 
-	var signedTxB64 string
 	if resp.StatusCode == http.StatusPaymentRequired {
 		_ = resp.Body.Close()
 
@@ -113,33 +110,42 @@ func (c *SessionClient) SendCall(ctx context.Context, input string) (expired boo
 			SessionID string `json:"sessionId"`
 			PayTo     string `json:"payTo"`
 		}
+
 		if rawCh, err := base64.StdEncoding.DecodeString(resp.Header.Get("PAYMENT-REQUIRED")); err == nil {
 			_ = json.Unmarshal(rawCh, &ch)
 		}
 
 		recipient := c.PayTo
-		if ch.PayTo != "" {
+		if recipient == "" {
 			recipient = ch.PayTo
 		}
+
 		sid := c.SessionID
 		if sid == "" {
 			sid = ch.SessionID
 		}
 
-		signedTxB64, err = c.Wallet.SignHybridTxBase64(recipient, amountUQOR, seq)
+
+		receipt, err := c.Wallet.BuildOfflineHybridTx(recipient, amountUQOR, seq)
 		if err != nil {
 			return false, fmt.Errorf("sign hybrid tx: %w", err)
 		}
 
-		payload, err := json.Marshal(map[string]any{
-			"sessionId":    sid,
-			"callCount":    nextCall,
-			"amount":       amountUQOR,
-			"denom":        "uqor",
-			"sequence":     seq,
-			"clientPubKey": c.Wallet.Address(),
-			"txRawB64":     signedTxB64,
-		})
+		mldsaPubKey, ecdsaPubKey := c.Wallet.GetMLDSAAndECDSAPublicKey()
+
+		payloadMap := map[string]any{
+			"sessionId":      sid,
+			"callCount":      nextCall,
+			"amount":         amountUQOR,
+			"denom":          "uqor",
+			"sequence":       seq,
+			"hybridTx":       receipt,
+			"MLDSPublicKey":  mldsaPubKey,
+			"ECDSAPublicKey": ecdsaPubKey,
+		}
+
+
+		payload, err := json.Marshal(payloadMap)
 		if err != nil {
 			return false, err
 		}
@@ -163,22 +169,19 @@ func (c *SessionClient) SendCall(ctx context.Context, input string) (expired boo
 		c.SessionID = sid
 	}
 	c.CallCount = nextCall
-	if signedTxB64 != "" {
-		c.LastTxB64 = signedTxB64
-	}
 	return false, nil
 }
 
 // RunSession runs all inputs in a session, resetting and retrying once if the session expires (410).
-func (c *SessionClient) RunSession(ctx context.Context, inputs []string) error {
+func (c *SessionClient) RunSession(ctx context.Context, basePayPerCallAmount int64, inputs []string) error {
 	for _, in := range inputs {
-		expired, err := c.SendCall(ctx, in)
+		expired, err := c.SendCall(ctx, in, basePayPerCallAmount)
 		if err != nil {
 			return err
 		}
 		if expired {
 			c.ResetSession()
-			expired, err = c.SendCall(ctx, in)
+			expired, err = c.SendCall(ctx, in, basePayPerCallAmount)
 			if err != nil {
 				return err
 			}
@@ -187,7 +190,7 @@ func (c *SessionClient) RunSession(ctx context.Context, inputs []string) error {
 			}
 		}
 		fmt.Printf("session=%s call=%d seq=%d amount=%s uqor\n",
-			c.SessionID, c.CallCount, c.FrozenSeq, nextUQORAmount(c.CallCount))
+			c.SessionID, c.CallCount, c.FrozenSeq, nextUQORAmount(c.CallCount, basePayPerCallAmount))
 	}
 	return nil
 }
