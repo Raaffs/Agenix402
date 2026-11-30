@@ -78,6 +78,7 @@ contract AuditorRegistry {
         emit AuditorRegistered(msg.sender, DEFAULT_TRUST_SCORE,_baseModel);
     }
 
+
     function setAuditorActive(address auditor, bool active) external onlyOwner {
         AuditorRecord storage rec = auditors[auditor];
         rec.active = active;
