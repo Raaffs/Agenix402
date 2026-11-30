@@ -89,7 +89,3 @@ func (q *QoreConn) OpenTx(
 		Receipt: receipt,
 	}, nil
 }
-
-
-
-

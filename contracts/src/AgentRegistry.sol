@@ -9,43 +9,77 @@ interface IAIAnomalyCheck {
     function aiAnomalyCheck(address account, uint256 amount) external view returns (uint256 anomalyScore, bool flagged);
 }
 
+interface IPQCVerify {
+    function verify(
+        bytes calldata publicKey,
+        bytes calldata message,
+        bytes calldata signature
+    ) external view returns (bool valid);
+}
+
 contract AgentRegistry {
     address public constant AI_RISK_PRECOMPILE = 0x0000000000000000000000000000000000000B01;
     address public constant AI_ANOMALY_PRECOMPILE = 0x0000000000000000000000000000000000000B02;
+    address public constant PQC_VERIFY_PRECOMPILE = 0x0000000000000000000000000000000000000a01;
+    address public slashRegistry;
+
+    uint256 public constant MLDSA87_PUBKEY_LEN = 2592;
+    uint256 public constant MLDSA87_SIG_LEN = 4627;
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
         _;
     }
+
+    modifier onlySlashRegistry() {
+        if (msg.sender != slashRegistry) revert NotSlashRegistry();
+        _;
+    }
     
-    address owner; 
+    address owner;
     uint256 maxRiskLevel;
     uint256 maxAnomalyScore;
     uint256 maxCompositeScore;
-    constructor(uint256 _maxRiskLevel, uint256 _maxAnomalyScore) {
+
+    constructor(uint256 _maxRiskLevel, uint256 _maxAnomalyScore, uint256 _maxCompositeScore,address _slashRegistry) {
         owner = msg.sender;
         maxRiskLevel = _maxRiskLevel;
         maxAnomalyScore = _maxAnomalyScore;
+        maxCompositeScore = _maxCompositeScore;
+        slashRegistry = _slashRegistry;
     }
 
+    uint256 public constant INITIAL_TRUST_SCORE = 50;
 
-    uint256 public constant INITIAL_TRUST_SCORE=50;
-    struct Agent{
+    struct Agent {
         address agent;
         uint256 riskScore;
         uint256 trustScore;
+        bytes32 mldsaPubKeyHash;
+        bytes32 mldsaSigHash;
     }
-    mapping(address=>Agent) public agents;
+
+    mapping(address => Agent) public agents;
 
     event AgentReject(address indexed agent, uint32 riskScore, string reason);
-    event AgentRegistered(address indexed agent,uint256 score, string agentCardURI);
+    event AgentRegistered(
+        address indexed agent,
+        uint256 score,
+        string agentCardURI,
+        bytes32 indexed mldsaPubKeyHash,
+        bytes32 mldsaSigHash
+    );
+    error NotSlashRegistry();
+    error AgentNotRegistered(address agent);
 
     error NotOwner();
     error ZeroAddress();
     error AlreadyRegistered(address agent);
     error PrecompileFailed(address precompile);
     error InvalidWeights();
-
+    error InvalidMLDSAPublicKeyLength(uint256 provided, uint256 expected);
+    error InvalidMLDSASignatureLength(uint256 provided, uint256 expected);
+    error InvalidMLDSASignature();
 
     uint256 public riskWeight = 60;
     uint256 public anomalyWeight = 40;
@@ -56,10 +90,29 @@ contract AgentRegistry {
         anomalyWeight = _anomalyWeight;
     }
 
+    
 
-    function Register(Agent memory agent,string calldata agentCardURI)public{
+    function Register(
+        Agent memory agent,
+        string calldata agentCardURI,
+        bytes calldata mldsaPubKey,
+        bytes calldata message,
+        bytes calldata mldsaSignature
+    ) public {
         if (agent.agent == address(0)) revert ZeroAddress();
         if (agents[agent.agent].agent != address(0)) revert AlreadyRegistered(agent.agent);
+
+        if (mldsaPubKey.length != MLDSA87_PUBKEY_LEN) {
+            revert InvalidMLDSAPublicKeyLength(mldsaPubKey.length, MLDSA87_PUBKEY_LEN);
+        }
+        if (mldsaSignature.length != MLDSA87_SIG_LEN) {
+            revert InvalidMLDSASignatureLength(mldsaSignature.length, MLDSA87_SIG_LEN);
+        }
+
+        if (!verifyMLDSA87(mldsaPubKey, message, mldsaSignature)) {
+            revert InvalidMLDSASignature();
+        }
+
         (uint256 score, uint256 level, uint256 anomalyScore, bool flagged) = fetchPrecompileSignals(agent.agent);
         uint256 compositeScore = ((score * riskWeight) + (anomalyScore * anomalyWeight)) / 100;
         uint32 reportedScore = compositeScore > type(uint32).max
@@ -78,16 +131,43 @@ contract AgentRegistry {
             emit AgentReject(agent.agent, reportedScore, "composite risk score exceeded");
             return;
         }
+
+        bytes32 pubKeyHash = keccak256(mldsaPubKey);
+        bytes32 sigHash = keccak256(mldsaSignature);
+
         agent.riskScore = compositeScore;
         agent.trustScore = INITIAL_TRUST_SCORE;
+        agent.mldsaPubKeyHash = pubKeyHash;
+        agent.mldsaSigHash = sigHash;
         agents[agent.agent] = agent;
 
-        emit AgentRegistered(agent.agent,compositeScore, agentCardURI);
+        emit AgentRegistered(agent.agent, compositeScore, agentCardURI, pubKeyHash, sigHash);
     }
 
-    function getLatestAgentTrustScore(address agent) public view returns (uint256){
+    function slashtrustscore(address agentAddr) external onlySlashRegistry {
+        Agent storage record = agents[agentAddr];
+        if (record.agent == address(0)) revert AgentNotRegistered(agentAddr);
+    
+        record.trustScore = record.trustScore > 10 ? record.trustScore - 10 : 0;
+    }
+
+    function verifyMLDSA87(
+        bytes calldata mldsaPubKey,
+        bytes calldata message,
+        bytes calldata mldsaSignature
+    ) public view returns (bool) {
+        (bool ok, bytes memory ret) = PQC_VERIFY_PRECOMPILE.staticcall(
+            abi.encodeWithSelector(IPQCVerify.verify.selector, mldsaPubKey, message, mldsaSignature)
+        );
+        if (!ok || ret.length < 32) {
+            revert PrecompileFailed(PQC_VERIFY_PRECOMPILE);
+        }
+        return abi.decode(ret, (bool));
+    }
+
+    function getLatestAgentTrustScore(address agent) public view returns (uint256) {
         return agents[agent].trustScore;
-    } 
+    }
 
     function fetchPrecompileSignals(address account)
         public

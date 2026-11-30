@@ -11,10 +11,12 @@ import (
 )
 
 type RegisteredAgent struct {
-	Agent        common.Address
-	Score        *big.Int
-	TrustScore   *big.Int
-	AgentCardURI string
+	Agent           common.Address
+	Score           *big.Int
+	TrustScore      *big.Int
+	AgentCardURI    string
+	MldsaPubKeyHash [32]byte
+	MldsaSigHash    [32]byte
 }
 
 func (q *QoreConn) newAgentRegistry(ctx context.Context, registryAddr common.Address) (*agentregistry.AgentRegistry, *ethclient.Client, error) {
@@ -36,7 +38,7 @@ func (q *QoreConn) FindRegisteredAgents(
 	registryAddr common.Address, 
 	startBlock uint64, 
 	endBlock *uint64,
-	) ([]RegisteredAgent, error) {
+) ([]RegisteredAgent, error) {
 		
 	reg, ethClient, err := q.newAgentRegistry(ctx, registryAddr)
 	if err != nil {
@@ -47,7 +49,7 @@ func (q *QoreConn) FindRegisteredAgents(
 		Start:   startBlock,
 		End:     endBlock,
 		Context: ctx,
-	}, nil)
+	}, nil, nil)
 	if err != nil {
 		return nil, fmt.Errorf("filter AgentRegistered: %w", err)
 	}
@@ -60,10 +62,12 @@ func (q *QoreConn) FindRegisteredAgents(
 			return nil, fmt.Errorf("getLatestAgentTrustScore for %s: %w", ev.Agent.Hex(), err)
 		}
 		agents = append(agents, RegisteredAgent{
-			Agent:        ev.Agent,
-			Score:        ev.Score,
-			TrustScore:   trustScore,
-			AgentCardURI: ev.AgentCardURI,
+			Agent:           ev.Agent,
+			Score:           ev.Score,
+			TrustScore:      trustScore,
+			AgentCardURI:    ev.AgentCardURI,
+			MldsaPubKeyHash: ev.MldsaPubKeyHash,
+			MldsaSigHash:    ev.MldsaSigHash,
 		})
 	}
 	if err := it.Error(); err != nil {
