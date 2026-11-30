@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -11,7 +12,19 @@ import (
 	"strconv"
 
 	"qore402/crypto/sign"
+
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 )
+type serverReply struct {
+	SessionID    string `json:"sessionId"`
+	TxID         string `json:"txId"`
+	CallCount    int64  `json:"callCount"`
+	Amount       string `json:"amount"`
+	Denom        string `json:"denom"`
+	Result       string `json:"result"`
+	ServerPubKey string `json:"serverPubKey"`
+	ServerSigHex string `json:"serverSigHex"`
+}
 
 // Call 1 -> 1 * baseAmount, Call 2 -> 2 * baseAmount, etc.
 func nextUQORAmount(callIndex int64, baseAmount int64) string {
@@ -28,9 +41,10 @@ type SessionClient struct {
 	FrozenSeq      uint64
 	SeqInitialized bool
 	LastTxB64      string
+	TxID		   string
 }
 
-func NewSessionClient(httpClient *http.Client, wallet *sign.AgentWallet, endpoint, payTo string) *SessionClient {
+func NewSessionClient(httpClient *http.Client, wallet *sign.AgentWallet, endpoint, payTo string, txid string) *SessionClient {
 	if httpClient == nil {
 		httpClient = &http.Client{}
 	}
@@ -39,6 +53,7 @@ func NewSessionClient(httpClient *http.Client, wallet *sign.AgentWallet, endpoin
 		Wallet:   wallet,
 		Endpoint: endpoint,
 		PayTo:    payTo,
+		TxID: 	  txid,
 	}
 }
 
@@ -135,6 +150,7 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 
 		payloadMap := map[string]any{
 			"sessionId":      sid,
+			"txId" 	   : 	 c.TxID,
 			"callCount":      nextCall,
 			"amount":         amountUQOR,
 			"denom":          "uqor",
@@ -155,6 +171,7 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 			return false, err
 		}
 	}
+
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusGone {
@@ -163,6 +180,25 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(resp.Body)
 		return false, fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(b))
+	}
+
+	var out serverReply
+	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		return false, fmt.Errorf("decode response: %w", err)
+	}
+
+	pubBytes, err := hex.DecodeString(out.ServerPubKey)
+	if err != nil {
+		return false, fmt.Errorf("decode server pubkey: %w", err)
+	}
+	sigBytes, err := hex.DecodeString(out.ServerSigHex)
+	if err != nil {
+		return false, fmt.Errorf("decode server sig: %w", err)
+	}
+
+	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s", out.SessionID, out.TxID, out.CallCount, out.Amount, out.Denom, out.Result))
+	if !pqc.PQCVerify(pubBytes, msg, sigBytes) {
+		return false, fmt.Errorf("invalid server PQC signature")
 	}
 
 	if sid := resp.Header.Get("X-Session-ID"); sid != "" {

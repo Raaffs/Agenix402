@@ -32,6 +32,7 @@ func expectedAmount(callIndex, basePay int64) string {
 
 type PaymentHeaderPayload struct {
 	SessionID      string `json:"sessionId"`
+	TxID           string `json:"txId"`
 	CallCount      int64  `json:"callCount"`
 	Amount         string `json:"amount"`
 	Denom          string `json:"denom"`
@@ -51,6 +52,7 @@ type SessionState struct {
 
 type SignedOutput struct {
 	SessionID    string `json:"sessionId"`
+	TxID         string `json:"txId"`
 	CallCount    int64  `json:"callCount"`
 	Amount       string `json:"amount"`
 	Denom        string `json:"denom"`
@@ -101,14 +103,16 @@ func NewSessionServer(payTo, hfToken, hfModel string, basePay int64, ttl time.Du
 	}, nil
 }
 
-func (s *SessionServer) signOutput(sessionID string, callCount int64, amount, denom, result string) (SignedOutput, error) {
-	msg := []byte(fmt.Sprintf("%s:%d:%s:%s:%s", sessionID, callCount, amount, denom, result))
+func (s *SessionServer) signOutput(sessionID, txid string, callCount int64, amount, denom, result string) (SignedOutput, error) {
+	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s", sessionID, txid, callCount, amount, denom, result))
 	sig, err := pqc.PQCSign(s.keypair.SecretKey, msg)
 	if err != nil {
 		return SignedOutput{}, err
 	}
+
 	return SignedOutput{
 		SessionID:    sessionID,
+		TxID:         txid,
 		CallCount:    callCount,
 		Amount:       amount,
 		Denom:        denom,
@@ -315,7 +319,7 @@ func (s *SessionServer) handleEndpoint(w http.ResponseWriter, r *http.Request, i
 	sess.ExpiresAt = now.Add(s.ttl)
 	s.mu.Unlock()
 
-	signedResp, err := s.signOutput(sessionID, nextCall, wantAmount, s.denom, resultText)
+	signedResp, err := s.signOutput(sessionID, pay.TxID, nextCall, wantAmount, s.denom, resultText)
 	if err != nil {
 		http.Error(w, "sign response failed", http.StatusInternalServerError)
 		return
