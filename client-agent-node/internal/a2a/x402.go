@@ -15,7 +15,8 @@ import (
 
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 )
-type serverReply struct {
+// ServerReply is a verified response returned by the server for one call.
+type ServerReply struct {
 	SessionID    string `json:"sessionId"`
 	TxID         string `json:"txId"`
 	CallCount    int64  `json:"callCount"`
@@ -79,11 +80,12 @@ func (c *SessionClient) ensureFrozenSequence(ctx context.Context) (uint64, error
 
 // SendCall executes one CNN request on the current session, bumping the QOR amount each call
 // while keeping the session's sequence frozen until session expiry or completion.
-// Returns expired=true when the server responds with HTTP 410 Gone.
-func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int64) (expired bool, err error) {
+// It returns the verified server reply; expired=true means the server responded with
+// HTTP 410 Gone and no reply was produced.
+func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int64) (reply ServerReply, expired bool, err error) {
 	seq, err := c.ensureFrozenSequence(ctx)
 	if err != nil {
-		return false, err
+		return ServerReply{}, false, err
 	}
 
 	nextCall := c.CallCount + 1
@@ -110,12 +112,12 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 
 	resp, err := doReq("")
 	if err != nil {
-		return false, err
+		return ServerReply{}, false, err
 	}
 
 	if resp.StatusCode == http.StatusGone {
 		_ = resp.Body.Close()
-		return true, nil
+		return ServerReply{}, true, nil
 	}
 
 	if resp.StatusCode == http.StatusPaymentRequired {
@@ -143,7 +145,7 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 
 		receipt, err := c.Wallet.BuildOfflineHybridTx(recipient, amountUQOR, seq)
 		if err != nil {
-			return false, fmt.Errorf("sign hybrid tx: %w", err)
+			return ServerReply{}, false, fmt.Errorf("sign hybrid tx: %w", err)
 		}
 
 		mldsaPubKey, ecdsaPubKey := c.Wallet.GetMLDSAAndECDSAPublicKey()
@@ -163,70 +165,73 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 
 		payload, err := json.Marshal(payloadMap)
 		if err != nil {
-			return false, err
+			return ServerReply{}, false, err
 		}
 
 		resp, err = doReq(base64.StdEncoding.EncodeToString(payload))
 		if err != nil {
-			return false, err
+			return ServerReply{}, false, err
 		}
 	}
 
 	defer resp.Body.Close()
 
 	if resp.StatusCode == http.StatusGone {
-		return true, nil
+		return ServerReply{}, true, nil
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
 		b, _ := io.ReadAll(resp.Body)
-		return false, fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(b))
+		return ServerReply{}, false, fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(b))
 	}
 
-	var out serverReply
+	var out ServerReply
 	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return false, fmt.Errorf("decode response: %w", err)
+		return ServerReply{}, false, fmt.Errorf("decode response: %w", err)
 	}
 
 	pubBytes, err := hex.DecodeString(out.ServerPubKey)
 	if err != nil {
-		return false, fmt.Errorf("decode server pubkey: %w", err)
+		return ServerReply{}, false, fmt.Errorf("decode server pubkey: %w", err)
 	}
 	sigBytes, err := hex.DecodeString(out.ServerSigHex)
 	if err != nil {
-		return false, fmt.Errorf("decode server sig: %w", err)
+		return ServerReply{}, false, fmt.Errorf("decode server sig: %w", err)
 	}
 
 	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s", out.SessionID, out.TxID, out.CallCount, out.Amount, out.Denom, out.Result))
 	if !pqc.PQCVerify(pubBytes, msg, sigBytes) {
-		return false, fmt.Errorf("invalid server PQC signature")
+		return ServerReply{}, false, fmt.Errorf("invalid server PQC signature")
 	}
 
 	if sid := resp.Header.Get("X-Session-ID"); sid != "" {
 		c.SessionID = sid
 	}
 	c.CallCount = nextCall
-	return false, nil
+	return out, false, nil
 }
 
 // RunSession runs all inputs in a session, resetting and retrying once if the session expires (410).
-func (c *SessionClient) RunSession(ctx context.Context, basePayPerCallAmount int64, inputs []string) error {
+// It returns one server reply per input, in input order.
+func (c *SessionClient) RunSession(ctx context.Context, basePayPerCallAmount int64, inputs []string) ([]ServerReply, error) {
+	replies := make([]ServerReply, 0, len(inputs))
 	for _, in := range inputs {
-		expired, err := c.SendCall(ctx, in, basePayPerCallAmount)
+		reply, expired, err := c.SendCall(ctx, in, basePayPerCallAmount)
 		if err != nil {
-			return err
+			return nil, err
 		}
 		if expired {
 			c.ResetSession()
-			expired, err = c.SendCall(ctx, in, basePayPerCallAmount)
+			reply, expired, err = c.SendCall(ctx, in, basePayPerCallAmount)
 			if err != nil {
-				return err
+				return nil, err
 			}
 			if expired {
-				return fmt.Errorf("session expired immediately after reset")
+				return nil, fmt.Errorf("session expired immediately after reset")
 			}
 		}
+		replies = append(replies, reply)
 		fmt.Printf("session=%s call=%d seq=%d amount=%s uqor\n",
 			c.SessionID, c.CallCount, c.FrozenSeq, nextUQORAmount(c.CallCount, basePayPerCallAmount))
 	}
-	return nil
+	return replies, nil
 }

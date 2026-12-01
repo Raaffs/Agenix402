@@ -271,3 +271,4 @@ sketch
 contracts/lib/*
 
 # End of https://www.toptal.com/developers/gitignore/api/visualstudiocode,go,solidity,react,node
+.opencode

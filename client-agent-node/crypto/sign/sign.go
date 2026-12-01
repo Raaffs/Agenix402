@@ -153,11 +153,6 @@ func (w *AgentWallet) BuildOfflineHybridTx(
 	if err != nil {
 		return nil, fmt.Errorf("build hybrid tx: %w", err)
 	}
-	tx.BroadcastHybridAndWait(tx.BroadcastHybridParams{
-		Build: tx.BuildHybridMessagesParams{
-
-		},
-	})
 	payload, err := json.Marshal(built)
 	if err != nil {
 		return nil, fmt.Errorf("failed to marshal built tx: %w", err)
