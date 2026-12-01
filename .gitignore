@@ -234,7 +234,7 @@ instance/
 
 # Sphinx documentation
 docs/_build/
-
+scratchpad/*
 # PyBuilder
 .pybuilder/
 target/
@@ -373,3 +373,4 @@ opencode.json
 contracts/lib/*
 contracts/out/*
 contracts/cache/*
+

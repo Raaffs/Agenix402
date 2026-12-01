@@ -25,6 +25,10 @@ contract AgentRegistry {
 
     uint256 public constant MLDSA87_PUBKEY_LEN = 2592;
     uint256 public constant MLDSA87_SIG_LEN = 4627;
+    uint256 public constant NO_AI_SCORE = type(uint256).max;
+
+    bool public aiPrecompilesEnabled;
+    bool public pqcPrecompileEnabled;
 
     modifier onlyOwner() {
         if (msg.sender != owner) revert NotOwner();
@@ -35,7 +39,7 @@ contract AgentRegistry {
         if (msg.sender != slashRegistry) revert NotSlashRegistry();
         _;
     }
-    
+
     address owner;
     uint256 maxRiskLevel;
     uint256 maxAnomalyScore;
@@ -46,10 +50,20 @@ contract AgentRegistry {
         maxRiskLevel = _maxRiskLevel;
         maxAnomalyScore = _maxAnomalyScore;
         maxCompositeScore = _maxCompositeScore;
+        aiPrecompilesEnabled = false;
+        pqcPrecompileEnabled = false;
     }
-    
+
+    function setAIPrecompilesEnabled(bool enabled) external onlyOwner {
+        aiPrecompilesEnabled = enabled;
+    }
+
+    function setPQCPrecompileEnabled(bool enabled) external onlyOwner {
+        pqcPrecompileEnabled = enabled;
+    }
+
     function setSlashRegistry(address addr) external onlyOwner {
-        slashRegistry=addr;
+        slashRegistry = addr;
     }
 
     uint256 public constant INITIAL_TRUST_SCORE = 50;
@@ -72,11 +86,12 @@ contract AgentRegistry {
         bytes32 indexed mldsaPubKeyHash,
         bytes32 mldsaSigHash
     );
+
     error NotSlashRegistry();
     error AgentNotRegistered(address agent);
-
     error NotOwner();
     error ZeroAddress();
+    error UnauthorizedSigner(address sender, address agent);
     error AlreadyRegistered(address agent);
     error PrecompileFailed(address precompile);
     error InvalidWeights();
@@ -93,8 +108,6 @@ contract AgentRegistry {
         anomalyWeight = _anomalyWeight;
     }
 
-    
-
     function Register(
         Agent memory agent,
         string calldata agentCardURI,
@@ -103,6 +116,7 @@ contract AgentRegistry {
         bytes calldata mldsaSignature
     ) public {
         if (agent.agent == address(0)) revert ZeroAddress();
+        if (msg.sender != agent.agent) revert UnauthorizedSigner(msg.sender, agent.agent);
         if (agents[agent.agent].agent != address(0)) revert AlreadyRegistered(agent.agent);
 
         if (mldsaPubKey.length != MLDSA87_PUBKEY_LEN) {
@@ -112,27 +126,33 @@ contract AgentRegistry {
             revert InvalidMLDSASignatureLength(mldsaSignature.length, MLDSA87_SIG_LEN);
         }
 
-        if (!verifyMLDSA87(mldsaPubKey, message, mldsaSignature)) {
-            revert InvalidMLDSASignature();
+        if (pqcPrecompileEnabled) {
+            if (!verifyMLDSA87(mldsaPubKey, message, mldsaSignature)) {
+                revert InvalidMLDSASignature();
+            }
         }
 
-        (uint256 score, uint256 level, uint256 anomalyScore, bool flagged) = fetchPrecompileSignals(agent.agent);
-        uint256 compositeScore = ((score * riskWeight) + (anomalyScore * anomalyWeight)) / 100;
-        uint32 reportedScore = compositeScore > type(uint32).max
-            ? type(uint32).max
-            : uint32(compositeScore);
+        uint256 compositeScore = NO_AI_SCORE;
 
-        if (flagged) {
-            emit AgentReject(agent.agent, reportedScore, "ai anomaly flagged");
-            return;
-        }
-        if (level > maxRiskLevel) {
-            emit AgentReject(agent.agent, reportedScore, "risk level exceeded");
-            return;
-        }
-        if (compositeScore > maxCompositeScore) {
-            emit AgentReject(agent.agent, reportedScore, "composite risk score exceeded");
-            return;
+        if (aiPrecompilesEnabled) {
+            (uint256 score, uint256 level, uint256 anomalyScore, bool flagged) = fetchPrecompileSignals(agent.agent);
+            compositeScore = ((score * riskWeight) + (anomalyScore * anomalyWeight)) / 100;
+            uint32 reportedScore = compositeScore > type(uint32).max
+                ? type(uint32).max
+                : uint32(compositeScore);
+
+            if (flagged) {
+                emit AgentReject(agent.agent, reportedScore, "ai anomaly flagged");
+                return;
+            }
+            if (level > maxRiskLevel) {
+                emit AgentReject(agent.agent, reportedScore, "risk level exceeded");
+                return;
+            }
+            if (compositeScore > maxCompositeScore) {
+                emit AgentReject(agent.agent, reportedScore, "composite risk score exceeded");
+                return;
+            }
         }
 
         bytes32 pubKeyHash = keccak256(mldsaPubKey);
@@ -150,7 +170,7 @@ contract AgentRegistry {
     function slashtrustscore(address agentAddr) external onlySlashRegistry {
         Agent storage record = agents[agentAddr];
         if (record.agent == address(0)) revert AgentNotRegistered(agentAddr);
-    
+
         record.trustScore = record.trustScore > 10 ? record.trustScore - 10 : 0;
     }
 
@@ -177,6 +197,10 @@ contract AgentRegistry {
         view
         returns (uint256 score, uint256 level, uint256 anomalyScore, bool flagged)
     {
+        if (!aiPrecompilesEnabled) {
+            return (NO_AI_SCORE, NO_AI_SCORE, NO_AI_SCORE, false);
+        }
+
         (bool okRisk, bytes memory riskData) = AI_RISK_PRECOMPILE.staticcall(
             abi.encodeWithSelector(IAIRiskScore.aiRiskScore.selector, abi.encodePacked(account))
         );
