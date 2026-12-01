@@ -14,6 +14,17 @@ import (
 	"qore402/chain"
 	"qore402/crypto/sign"
 )
+type FindAuditorsArgs struct {
+	RegistryAddress string  `json:"registry_address" jsonschema:"AuditorRegistry contract hex address"`
+	StartBlock      uint64  `json:"start_block" jsonschema:"Start block for auditor event logs"`
+	EndBlock        *uint64 `json:"end_block,omitempty" jsonschema:"Optional end block"`
+}
+
+type ForwardToAuditorArgs struct {
+	AuditorURL string         `json:"auditor_url" jsonschema:"Auditor endpoint URL"`
+	Account    string         `json:"account" jsonschema:"Account address being audited"`
+	Reply      a2a.ServerReply `json:"reply" jsonschema:"ServerReply returned from the x402 session"`
+}
 
 type Dependencies struct {
 	Wallet      *sign.AgentWallet
@@ -156,6 +167,30 @@ func New(deps Dependencies) *mcp.Server {
 		}
 		res, err := toJSONResult(replies)
 		return res, replies, err
+	})
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "find_registered_auditors",
+		Description: "Queries registered auditors and their trust scores and base models from the auditor registry.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args FindAuditorsArgs) (*mcp.CallToolResult, []chain.RegisteredAuditor, error) {
+		auditors, err := deps.Conn.FindRegisteredAuditors(ctx, common.HexToAddress(args.RegistryAddress), args.StartBlock, args.EndBlock)
+		if err != nil {
+			return nil, nil, err
+		}
+		res, err := toJSONResult(auditors)
+		return res, auditors, err
+	})
+
+	mcp.AddTool(srv, &mcp.Tool{
+		Name:        "forward_server_reply_to_auditor",
+		Description: "Forwards an x402 ServerReply to an auditor endpoint to verify result given by agent. Auditor also verifies signatures and hashes.",
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ForwardToAuditorArgs) (*mcp.CallToolResult, a2a.AuditResponse, error) {
+		resp, err := a2a.ForwardServerReplyToAuditor(ctx, httpClient, args.AuditorURL, args.Account, args.Reply)
+		if err != nil {
+			return nil, a2a.AuditResponse{}, err
+		}
+		res, err := toJSONResult(resp)
+		return res, resp, err
 	})
 
 	return srv

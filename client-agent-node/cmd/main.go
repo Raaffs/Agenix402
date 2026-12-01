@@ -2,57 +2,65 @@ package main
 
 import (
 	"context"
-	"encoding/hex"
 	"fmt"
-	"log"
+	"net/http"
+	"os"
 	"time"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"qore402/chain"
+	"qore402/mcpserver"
 	"qore402/config"
-
-	qorpqc "github.com/qorechain/qorechain-pqc/go"
-	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/authenticator"
+	"qore402/crypto/sign"
 )
 
 func main() {
-	cfg, err := config.Load(".env")
+	ctx := context.Background()
+
+	connInterface, err := chain.Dial(config.Config{
+		Target:   envOr("QORE_TARGET", "testnet"),
+		REST:     os.Getenv("QORE_REST"),
+		RPC:      os.Getenv("QORE_RPC"),
+		EVM:      os.Getenv("QORE_EVM"),
+		EVMWS:    os.Getenv("QORE_EVMWS"),
+		Mnemonic: os.Getenv("QORE_MNEMONIC"),
+	})
 	if err != nil {
-		log.Fatal(err)
+		fmt.Fprintf(os.Stderr, "dial chain: %v\n", err)
+		os.Exit(1)
 	}
 
-	conn, err := chain.Dial(cfg)
+	qoreConn, ok := connInterface.(*chain.QoreConn)
+	if !ok {
+		fmt.Fprintf(os.Stderr, "unexpected chain conn type %T\n", connInterface)
+		os.Exit(1)
+	}
+
+	wallet, err := sign.NewAgentWallet(sign.Config{
+		Mnemonic: os.Getenv("QORE_MNEMONIC"),
+		ChainID:  connInterface.ChainID(),
+		RestURL:  connInterface.Config().REST,
+	})
 	if err != nil {
-		log.Fatal(err)
+		fmt.Fprintf(os.Stderr, "init wallet: %v\n", err)
+		os.Exit(1)
 	}
 
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
+	srv := mcpserver.New(mcpserver.Dependencies{
+		Wallet:      wallet,
+		Conn:        qoreConn,
+		HTTPClient:  &http.Client{Timeout: 15 * time.Second},
+	})
 
-	if err := conn.Ping(ctx); err != nil {
-		log.Printf("ping warning (%s): %v", cfg.Target, err)
+	if err := srv.Run(ctx, &mcp.StdioTransport{}); err != nil {
+		fmt.Fprintf(os.Stderr, "mcp server error: %v\n", err)
+		os.Exit(1)
 	}
-	fmt.Printf("Connected target=%s chain_id=%s\n", cfg.Target, conn.ChainID())
+}
 
-	if cfg.MLDSASeed == "" {
-		return
+func envOr(key, fallback string) string {
+	if v := os.Getenv(key); v != "" {
+		return v
 	}
-
-	seed, err := hex.DecodeString(cfg.MLDSASeed)
-	if err != nil {
-		log.Fatalf("decode QORE_MLDSA_SEED_HEX: %v", err)
-	}
-
-	pk, sk, err := qorpqc.MLDSA.KeygenFromSeed(seed)
-	if err != nil {
-		log.Fatalf("ml-dsa keygen: %v", err)
-	}
-
-	msg := []byte("ping-qorechain")
-	sig, err := qorpqc.MLDSA.Sign(sk, msg)
-	if err != nil {
-		log.Fatalf("ml-dsa sign: %v", err)
-	}
-	authenticator.LinkAuthenticatorMsgs(authenticator.LinkParams{})
-	fmt.Printf("ML-DSA-87 pk_bytes=%d sig_bytes=%d valid=%v\n",
-		len(pk), len(sig), qorpqc.MLDSA.Verify(pk, msg, sig))
+	return fallback
 }

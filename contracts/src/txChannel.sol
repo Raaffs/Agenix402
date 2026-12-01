@@ -11,10 +11,17 @@ interface IAuditorRegistry {
     ) external;
 }
 
+interface  IAgentRegistry {
+    function slashtrustscore(address agentAddr) external;
+}
+
+
 contract TxChannel {
     uint256 public constant WINDOW = 10 minutes;
 
-    IAuditorRegistry public immutable registry;
+    IAuditorRegistry public immutable auditorSlash;
+    IAgentRegistry public immutable agentSlash;
+
     uint256 public immutable requiredAuditors;
     uint256 public nonce;
 
@@ -52,10 +59,11 @@ contract TxChannel {
     error NotActiveAuditor(address auditor);
     error AlreadyAudited(bytes32 txId, address auditor);
 
-    constructor(address _registry, uint256 _requiredAuditors) {
-        if (_registry == address(0)) revert ZeroAddress();
+    constructor(address _auditorRegistry, address _agentRegistry, uint256 _requiredAuditors) {
+        if (_auditorRegistry == address(0) || _agentRegistry==address(0)) revert ZeroAddress();
         if (_requiredAuditors == 0) revert InvalidRequiredAuditors();
-        registry = IAuditorRegistry(_registry);
+        auditorSlash = IAuditorRegistry(_auditorRegistry);
+        agentSlash=IAgentRegistry(_agentRegistry);
         requiredAuditors = _requiredAuditors;
     }
 
@@ -85,7 +93,7 @@ contract TxChannel {
     }
 
     function audit(bytes32 txId, uint256 score) external {
-        if (!registry.isActiveAuditor(msg.sender)) revert NotActiveAuditor(msg.sender);
+        if (!auditorSlash.isActiveAuditor(msg.sender)) revert NotActiveAuditor(msg.sender);
 
         TxState storage st = txStates[txId];
         if (st.expiresAt == 0) revert TxNotFound(txId);
@@ -101,7 +109,8 @@ contract TxChannel {
 
         if (st.auditors.length >= requiredAuditors) {
             st.finalized = true;
-            registry.slashscore(txId, st.auditors, st.scores, st.mode);
+            agentSlash.slashtrustscore(txStates[txId].agent);
+            auditorSlash.slashscore(txId, st.auditors, st.scores, st.mode);
             emit TxFinalized(txId, st.agent, st.mode);
             _onTxCompleted(txId, st.from, st.agent, st.inputHash, st.mode, st.scores);
         }

@@ -41,12 +41,15 @@ contract AgentRegistry {
     uint256 maxAnomalyScore;
     uint256 maxCompositeScore;
 
-    constructor(uint256 _maxRiskLevel, uint256 _maxAnomalyScore, uint256 _maxCompositeScore,address _slashRegistry) {
+    constructor(uint256 _maxRiskLevel, uint256 _maxAnomalyScore, uint256 _maxCompositeScore) {
         owner = msg.sender;
         maxRiskLevel = _maxRiskLevel;
         maxAnomalyScore = _maxAnomalyScore;
         maxCompositeScore = _maxCompositeScore;
-        slashRegistry = _slashRegistry;
+    }
+    
+    function setSlashRegistry(address addr) external onlyOwner {
+        slashRegistry=addr;
     }
 
     uint256 public constant INITIAL_TRUST_SCORE = 50;

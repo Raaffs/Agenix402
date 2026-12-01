@@ -14,10 +14,11 @@ import (
 	"qore402/crypto/sign"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/accounts"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 )
 
-const testMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon about"
+const testMnemonic = "obvious fatal bless orphan goddess lawn grape city bench glad feel heart client theme cannon royal hole claw include rule leaf melt ask pitch"
 
 func TestSessionClient_SketchyCNN(t *testing.T) {
 	sdk.GetConfig().SetBech32PrefixForAccount("qor", "qorpub")
@@ -71,6 +72,10 @@ func TestRunSessionCollectsReplies(t *testing.T) {
 		t.Fatalf("GeneratePQCKeypair: %v", err)
 	}
 
+	a,_:=accounts.DeriveEVMAccount(testMnemonic,0)
+	fmt.Println(a.Address)
+	p,_:=accounts.DeriveNativeAccount(testMnemonic,0)
+	fmt.Println(p.Address,p.PrivateKey,p.PublicKey)
 	const txID = "tx-client-test"
 	var mu sync.Mutex
 	expiredSent := false

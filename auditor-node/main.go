@@ -111,6 +111,7 @@ type AuditorServer struct {
 	agentRegistryAddr       common.Address
 	agentRegistryStartBlock uint64
 	privateKey              *ecdsa.PrivateKey
+	skipChainCheck          bool
 }
 
 func verifySignedOutput(out SignedOutput) error {
@@ -245,60 +246,62 @@ func (s *AuditorServer) handleAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	account := common.HexToAddress(req.Account)
 
-	if s.auditChain == nil {
-		writeJSON(w, http.StatusServiceUnavailable, AuditResponse{Error: "chain connection unavailable"})
-		return
-	}
-
-	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
-	defer cancel()
-
-	reg, err := s.auditChain.GetAgentRegistration(ctx, s.agentRegistryAddr, account, s.agentRegistryStartBlock)
-	if err != nil {
-		status := http.StatusBadGateway
-		if errors.Is(err, chain.ErrAgentNotRegistered) {
-			status = http.StatusNotFound
-		}
-		writeJSON(w, status, AuditResponse{Error: err.Error()})
-		return
-	}
-
-	chainID, err := s.auditChain.EVMChainID(ctx)
-	if err != nil {
-		log.Printf("warning: failed to fetch EVM chain id (%v); using dev chain id", err)
-		chainID = devChainID
-	}
-	if chainID == nil {
-		chainID = devChainID
-	}
-
-	rebuilt := rebuildSigHash(s.agentRegistryAddr, account, chainID)
-	resp := AuditResponse{
-		OnChainPubKeyHash: hex.EncodeToString(reg.MldsaPubKeyHash[:]),
-		OnChainSigHash:    hex.EncodeToString(reg.MldsaSigHash[:]),
-		RebuiltSigHash:    hex.EncodeToString(rebuilt[:]),
-	}
-
-	if !devSkipSigHashCheck && rebuilt != reg.MldsaSigHash {
-		resp.Error = fmt.Sprintf("rebuilt sig hash %s does not match on-chain %s",
-			resp.RebuiltSigHash, resp.OnChainSigHash)
-		writeJSON(w, http.StatusUnauthorized, resp)
-		return
-	}
-
 	pubBytes, err := hex.DecodeString(strings.TrimPrefix(req.ServerPubKey, "0x"))
 	if err != nil {
-		resp.Error = fmt.Sprintf("invalid serverPubKey hex: %v", err)
-		writeJSON(w, http.StatusBadRequest, resp)
+		writeJSON(w, http.StatusBadRequest, AuditResponse{Error: fmt.Sprintf("invalid serverPubKey hex: %v", err)})
 		return
 	}
 
-	pubHash := crypto.Keccak256Hash(pubBytes)
-	if pubHash != reg.MldsaPubKeyHash {
-		resp.Error = fmt.Sprintf("server pubkey hash %s does not match on-chain %s",
-			hex.EncodeToString(pubHash[:]), resp.OnChainPubKeyHash)
-		writeJSON(w, http.StatusUnauthorized, resp)
-		return
+	var resp AuditResponse
+	if !s.skipChainCheck {
+		if s.auditChain == nil {
+			writeJSON(w, http.StatusServiceUnavailable, AuditResponse{Error: "chain connection unavailable"})
+			return
+		}
+
+		ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+		defer cancel()
+
+		reg, err := s.auditChain.GetAgentRegistration(ctx, s.agentRegistryAddr, account, s.agentRegistryStartBlock)
+		if err != nil {
+			status := http.StatusBadGateway
+			if errors.Is(err, chain.ErrAgentNotRegistered) {
+				status = http.StatusNotFound
+			}
+			writeJSON(w, status, AuditResponse{Error: err.Error()})
+			return
+		}
+
+		chainID, err := s.auditChain.EVMChainID(ctx)
+		if err != nil {
+			log.Printf("warning: failed to fetch EVM chain id (%v); using dev chain id", err)
+			chainID = devChainID
+		}
+		if chainID == nil {
+			chainID = devChainID
+		}
+
+		rebuilt := rebuildSigHash(s.agentRegistryAddr, account, chainID)
+		resp = AuditResponse{
+			OnChainPubKeyHash: hex.EncodeToString(reg.MldsaPubKeyHash[:]),
+			OnChainSigHash:    hex.EncodeToString(reg.MldsaSigHash[:]),
+			RebuiltSigHash:    hex.EncodeToString(rebuilt[:]),
+		}
+
+		if !devSkipSigHashCheck && rebuilt != reg.MldsaSigHash {
+			resp.Error = fmt.Sprintf("rebuilt sig hash %s does not match on-chain %s",
+				resp.RebuiltSigHash, resp.OnChainSigHash)
+			writeJSON(w, http.StatusUnauthorized, resp)
+			return
+		}
+
+		pubHash := crypto.Keccak256Hash(pubBytes)
+		if pubHash != reg.MldsaPubKeyHash {
+			resp.Error = fmt.Sprintf("server pubkey hash %s does not match on-chain %s",
+				hex.EncodeToString(pubHash[:]), resp.OnChainPubKeyHash)
+			writeJSON(w, http.StatusUnauthorized, resp)
+			return
+		}
 	}
 
 	sigBytes, err := hex.DecodeString(strings.TrimPrefix(req.ServerSigHex, "0x"))
@@ -389,6 +392,12 @@ func main() {
 		auditChain = qoreConn
 	}
 
+	skipChainCheck := strings.EqualFold(envOrDefault("AUDITOR_SKIP_CHAIN", "false"), "true") ||
+		envOrDefault("AUDITOR_SKIP_CHAIN", "") == "1"
+	if skipChainCheck {
+		log.Printf("warning: AUDITOR_SKIP_CHAIN is enabled; /audit will skip on-chain key retrieval")
+	}
+
 	srv := &AuditorServer{
 		conn:                    qoreConn,
 		auditChain:              auditChain,
@@ -396,6 +405,7 @@ func main() {
 		agentRegistryAddr:       agentRegistryAddr,
 		agentRegistryStartBlock: agentRegistryStartBlock,
 		privateKey:              privKey,
+		skipChainCheck:          skipChainCheck,
 	}
 
 	mux := http.NewServeMux()

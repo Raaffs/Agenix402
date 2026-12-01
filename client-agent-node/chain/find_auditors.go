@@ -57,7 +57,7 @@ func (q *QoreConn) FindRegisteredAuditors(
 	var auditors []RegisteredAuditor
 	for it.Next() {
 		ev := it.Event
-		trustScore, err := reg.GetLatestAuditorTrustScore(&bind.CallOpts{Context: ctx}, ev.Auditor)
+		trustScore, err := reg.GetTrustScore(&bind.CallOpts{Context: ctx}, ev.Auditor)
 		if err != nil {
 			return nil, fmt.Errorf("getLatestAuditorTrustScore for %s: %w", ev.Auditor.Hex(), err)
 		}
@@ -80,7 +80,7 @@ func (q *QoreConn) GetLatestAuditorTrustScore(ctx context.Context, registryAddr,
 		return nil, err
 	}
 	defer ethClient.Close()
-	score, err := reg.GetLatestAuditorTrustScore(&bind.CallOpts{Context: ctx}, auditorAddr)
+	score, err := reg.GetTrustScore(&bind.CallOpts{Context: ctx}, auditorAddr)
 	if err != nil {
 		return nil, fmt.Errorf("getLatestAuditorTrustScore for %s: %w", auditorAddr.Hex(), err)
 	}
