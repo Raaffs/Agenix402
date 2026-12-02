@@ -17,8 +17,8 @@ flowchart LR
     end
 
     subgraph Providers["Service providers"]
-        AI["AI node<br/>:4021 / :4022 / :4023"]
-        AUD["Auditor nodes<br/>:8082 / :8083 / :8084"]
+        AI["AI node"]
+        AUD["Auditor nodes"]
     end
 
     subgraph Chain["QoreChain Diana testnet"]
@@ -164,16 +164,6 @@ The reference configuration targets the QoreChain testnet, **Diana** (`qorechain
 | EVM JSON-RPC | `https://evm-testnet.qore.host` |
 | EVM WebSocket | `wss://evm-ws-testnet.qore.host` |
 
-## Service Endpoints
-
-| Service | Local endpoint |
-| --- | --- |
-| AI node | `http://127.0.0.1:4021`, `http://127.0.0.1:4022`, `http://127.0.0.1:4023` |
-| AI node A2A card | `http://127.0.0.1:4021/.well-known/agent.json` |
-| AI node skills | `/cnn`, `/sketchycnn` on each AI node port |
-| Auditor nodes | `http://127.0.0.1:8082`, `http://127.0.0.1:8083`, `http://127.0.0.1:8084` |
-| Client MCP server | stdio via `client-agent-node/bin/qore402-mcp` |
-
 ## Repository Layout
 
 | Path | Description |
@@ -183,25 +173,6 @@ The reference configuration targets the QoreChain testnet, **Diana** (`qorechain
 | `client-agent-node/` | Client tooling: Go MCP server, x402 session client, registry queries, and a Python LangGraph + Gemini orchestrator. |
 | `contracts/` | Foundry/Solidity contracts: `AgentRegistry`, `AuditorRegistry`, and `TxChannel`. |
 | `web/` | React/Vite dashboard for registry, session, and audit visibility. |
-
-## Running Locally
-
-Each node reads a local `.env` from its own directory:
-
-```shell
-# AI provider (three paid endpoints on :4021-:4023)
-cd ai-node && go run .
-
-# Auditor network
-cd auditor-node && go run .
-
-# Client MCP server used by the orchestrator
-cd client-agent-node
-go build -o bin/qore402-mcp ./cmd
-.venv/bin/python orchestrator/orchestrator.py
-```
-
-The Python orchestrator discovers agents through MCP tools, fetches their A2A cards, selects a provider, and runs an x402 session. It expects `GOOGLE_API_KEY` in `client-agent-node/orchestrator/.env`.
 
 ## Implementation Status
 
