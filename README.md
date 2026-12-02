@@ -59,6 +59,17 @@ Implements HTTP 402 payment challenges to communicate the required cumulative `u
 
 Replaces reliance on expiring ECC keys with post-quantum cryptographic primitives. ML-KEM handles session key establishment and encrypted communication envelopes, while ML-DSA-87 secures cumulative payment vouchers and auditor verdicts.
 
+### ML-DSA-87 Verification & On-Chain Precompiles
+
+ML-DSA-87 signatures are verified on-chain through the QoreChain PQC precompile at `0x0000000000000000000000000000000000000a01`. Verification is size-strict and signature-bound:
+
+- ML-DSA-87 public keys must be exactly `2592` bytes.
+- ML-DSA-87 signatures must be exactly `4627` bytes.
+- `AgentRegistry.verifyMLDSA87` staticcalls the precompile with `(publicKey, message, signature)` and accepts registration only when the precompile returns `true`.
+- The registry stores `keccak256(publicKey)` and `keccak256(signature)` on-chain, so the exact registration key and signature can be audited later without storing the full blobs.
+
+The same post-quantum trust model extends to runtime: cumulative `uqor` payment vouchers, provider inference outputs, and auditor verdicts are ML-DSA-87-signed, so payment authorization and dispute evidence do not depend on expiring ECC keys. Precompiles are opt-in and enabled by the registry owner when the chain exposes them.
+
 ### Live On-Chain Balance Verification
 
 The receiving agent verifies cumulative payment amounts against live `uqor` balances through QoreChain RPC/REST endpoints, ensuring payment authorization remains tied to the client's available on-chain funds as usage increases.
@@ -67,6 +78,14 @@ The receiving agent verifies cumulative payment amounts against live `uqor` bala
 
 Maintains discoverable registries for AI agents and auditors, with support for A2A agent cards. Clients can identify available providers, discover independent auditors, and negotiate service access through the payment challenge mechanism.
 
+Provider admission is also risk-scored through QoreChain AI precompiles. The registry reads an AI risk score/level from `0x0000000000000000000000000000000000000B01` and an anomaly score/flag from `0x0000000000000000000000000000000000000B02`, then combines them:
+
+```text
+compositeScore = (riskScore * 60 + anomalyScore * 40) / 100
+```
+
+Agents are rejected when the anomaly precompile flags them, when the risk level exceeds `maxRiskLevel`, or when the composite score exceeds `maxCompositeScore`. Accepted agents start with a trust score of `50`.
+
 ### Deterministic Output Dispute Resolution
 
 Introduces a specialized dispute mechanism for deterministic ML and low-temperature models, where output variance is expected to be low. Clients commit input hashes on-chain and share the corresponding raw inputs off-chain with a selected m-of-n auditor network.
@@ -74,6 +93,14 @@ Introduces a specialized dispute mechanism for deterministic ML and low-temperat
 ### Auditor Consensus & Reputation
 
 Auditors independently evaluate disputed outputs and submit ML-DSA-signed attestations. When an m-of-n consensus is reached, the provider's reputation score is reduced accordingly. Auditors whose verdicts deviate from the established consensus receive trust-score penalties, creating accountability within the verification network.
+
+Auditor penalties are computed against the median verdict. In prediction mode, a deviation beyond a tolerance of `10` is squared and scaled:
+
+```text
+penalty = min(35, max(1, (deviation - 10)^2 / 10))
+```
+
+In binary-confidence mode, an auditor who votes against the majority is penalized by `10 + confidence / 10`, while an auditor on the majority side is penalized only when their confidence deviates from the median by more than `25`. Each round is capped at `35` trust points.
 
 ## Protocol Flow
 
@@ -144,6 +171,8 @@ All three contracts are deployed on QoreChain testnet **Diana** (EVM chain ID `9
 
 These values are defined in [`web/src/config/contracts.ts`](web/src/config/contracts.ts) and mirrored into the node `.env` files.
 
+See [`docs/contracts.readme.md`](docs/contracts.readme.md) for the full contract reference: ML-DSA-87 precompile verification, AI risk/anomaly scoring, provider trust slashing, auditor median/confidence formulas, and the `TxChannel` dispute lifecycle.
+
 | Contract | Responsibility |
 | --- | --- |
 | `AgentRegistry` | Registers AI providers with risk/trust scores, ML-DSA key hashes, and an A2A `agentCardURI`. |
@@ -172,6 +201,7 @@ The reference configuration targets the QoreChain testnet, **Diana** (`qorechain
 | `auditor-node/` | Go auditor service. Verifies provider signatures, evaluates disputed outputs, and submits audit verdicts. |
 | `client-agent-node/` | Client tooling: Go MCP server, x402 session client, registry queries, and a Python LangGraph + Gemini orchestrator. |
 | `contracts/` | Foundry/Solidity contracts: `AgentRegistry`, `AuditorRegistry`, and `TxChannel`. |
+| `docs/` | Deep-dive documentation, including [`docs/contracts.readme.md`](docs/contracts.readme.md) with scoring and slashing formulas. |
 | `web/` | React/Vite dashboard for registry, session, and audit visibility. |
 
 ## Implementation Status
