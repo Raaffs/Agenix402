@@ -13,16 +13,16 @@ import (
 	"github.com/ethereum/go-ethereum/ethclient"
 )
 
-// ErrAgentNotRegistered is returned when no AgentRegistered event exists for an agent.
+// ErrAgentNotRegistered is returned when an agent is not present in AgentRegistry.agents.
 var ErrAgentNotRegistered = errors.New("agent not registered")
 
-// AgentRegistration is the on-chain registration data emitted by AgentRegistry.
+// AgentRegistration is the on-chain agent record stored in AgentRegistry.agents.
 type AgentRegistration struct {
 	Agent           common.Address
-	AgentCardURI    string
+	RiskScore       *big.Int
+	TrustScore      *big.Int
 	MldsaPubKeyHash [32]byte
 	MldsaSigHash    [32]byte
-	Block           uint64
 }
 
 func (q *QoreConn) newAgentRegistry(ctx context.Context, registryAddr common.Address) (*agentregistry.AgentRegistry, *ethclient.Client, error) {
@@ -38,12 +38,11 @@ func (q *QoreConn) newAgentRegistry(ctx context.Context, registryAddr common.Add
 	return reg, ethClient, nil
 }
 
-// GetAgentRegistration returns the latest AgentRegistered event for agentAddr.
+// GetAgentRegistration reads the agent record from the AgentRegistry.agents mapping.
 func (q *QoreConn) GetAgentRegistration(
 	ctx context.Context,
 	registryAddr common.Address,
 	agentAddr common.Address,
-	startBlock uint64,
 ) (*AgentRegistration, error) {
 	reg, ethClient, err := q.newAgentRegistry(ctx, registryAddr)
 	if err != nil {
@@ -51,46 +50,18 @@ func (q *QoreConn) GetAgentRegistration(
 	}
 	defer ethClient.Close()
 
-	it, err := reg.FilterAgentRegistered(&bind.FilterOpts{
-		Start:   startBlock,
-		Context: ctx,
-	}, []common.Address{agentAddr}, nil)
+	rec, err := reg.Agents(&bind.CallOpts{Context: ctx}, agentAddr)
 	if err != nil {
-		return nil, fmt.Errorf("filter AgentRegistered for %s: %w", agentAddr.Hex(), err)
+		return nil, fmt.Errorf("query agents[%s]: %w", agentAddr.Hex(), err)
 	}
-	defer it.Close()
-
-	var latest *AgentRegistration
-	for it.Next() {
-		ev := it.Event
-		latest = &AgentRegistration{
-			Agent:           ev.Agent,
-			AgentCardURI:    ev.AgentCardURI,
-			MldsaPubKeyHash: ev.MldsaPubKeyHash,
-			MldsaSigHash:    ev.MldsaSigHash,
-			Block:           ev.Raw.BlockNumber,
-		}
-	}
-	if err := it.Error(); err != nil {
-		return nil, fmt.Errorf("iterate AgentRegistered for %s: %w", agentAddr.Hex(), err)
-	}
-	if latest == nil {
+	if rec.Agent == (common.Address{}) {
 		return nil, fmt.Errorf("%w: %s", ErrAgentNotRegistered, agentAddr.Hex())
 	}
-	return latest, nil
-}
-
-// EVMChainID returns the chain ID reported by the configured EVM RPC.
-func (q *QoreConn) EVMChainID(ctx context.Context) (*big.Int, error) {
-	ethClient, err := ethclient.DialContext(ctx, q.cfg.EVM)
-	if err != nil {
-		return nil, fmt.Errorf("dial evm %s: %w", q.cfg.EVM, err)
-	}
-	defer ethClient.Close()
-
-	chainID, err := ethClient.ChainID(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("fetch evm chain id: %w", err)
-	}
-	return chainID, nil
+	return &AgentRegistration{
+		Agent:           rec.Agent,
+		RiskScore:       rec.RiskScore,
+		TrustScore:      rec.TrustScore,
+		MldsaPubKeyHash: rec.MldsaPubKeyHash,
+		MldsaSigHash:    rec.MldsaSigHash,
+	}, nil
 }

@@ -7,24 +7,28 @@ import (
 	"os"
 	"time"
 
+	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"qore402/chain"
-	"qore402/mcpserver"
 	"qore402/config"
 	"qore402/crypto/sign"
+	"qore402/mcpserver"
 )
 
 func main() {
 	ctx := context.Background()
 
-	connInterface, err := chain.Dial(config.Config{
-		Target:   envOr("QORE_TARGET", "testnet"),
-		REST:     os.Getenv("QORE_REST"),
-		RPC:      os.Getenv("QORE_RPC"),
-		EVM:      os.Getenv("QORE_EVM"),
-		EVMWS:    os.Getenv("QORE_EVMWS"),
-		Mnemonic: os.Getenv("QORE_MNEMONIC"),
-	})
+	sdk.GetConfig().SetBech32PrefixForAccount("qor", "qorpub")
+	sdk.GetConfig().SetBech32PrefixForValidator("qorvaloper", "qorvaloperpub")
+	sdk.GetConfig().SetBech32PrefixForConsensusNode("qorvalcons", "qorvalconspub")
+
+	cfg, err := config.Load(".env")
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "load config: %v\n", err)
+		os.Exit(1)
+	}
+
+	connInterface, err := chain.Dial(cfg)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "dial chain: %v\n", err)
 		os.Exit(1)
@@ -37,7 +41,7 @@ func main() {
 	}
 
 	wallet, err := sign.NewAgentWallet(sign.Config{
-		Mnemonic: os.Getenv("QORE_MNEMONIC"),
+		Mnemonic: cfg.Mnemonic,
 		ChainID:  connInterface.ChainID(),
 		RestURL:  connInterface.Config().REST,
 	})
@@ -47,20 +51,16 @@ func main() {
 	}
 
 	srv := mcpserver.New(mcpserver.Dependencies{
-		Wallet:      wallet,
-		Conn:        qoreConn,
-		HTTPClient:  &http.Client{Timeout: 15 * time.Second},
+		Wallet:              wallet,
+		Conn:                qoreConn,
+		HTTPClient:          &http.Client{Timeout: 15 * time.Second},
+		AgentRegistryAddr:   cfg.AgentRegistryAddr,
+		AuditorRegistryAddr: cfg.AuditorRegistryAddr,
+		TxChannelAddr:       cfg.TxChannelAddr,
 	})
 
 	if err := srv.Run(ctx, &mcp.StdioTransport{}); err != nil {
 		fmt.Fprintf(os.Stderr, "mcp server error: %v\n", err)
 		os.Exit(1)
 	}
-}
-
-func envOr(key, fallback string) string {
-	if v := os.Getenv(key); v != "" {
-		return v
-	}
-	return fallback
 }

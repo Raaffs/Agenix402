@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 )
 
 // AuditRequest is the request body sent to an auditor node's /audit endpoint.
@@ -77,4 +78,70 @@ func ForwardServerReplyToAuditor(ctx context.Context, httpClient *http.Client, a
 	}
 
 	return out, nil
+}
+
+// ForwardServerReplyToAuditors forwards the server reply to multiple auditor
+// nodes concurrently and returns each auditor's response.
+func ForwardServerReplyToAuditors(ctx context.Context, httpClient *http.Client, auditorURLs []string, account string, reply ServerReply) ([]AuditResponse, error) {
+	if httpClient == nil {
+		httpClient = &http.Client{}
+	}
+	if len(auditorURLs) == 0 {
+		return nil, fmt.Errorf("no auditor URLs provided")
+	}
+
+	type auditorResult struct {
+		idx int
+		res AuditResponse
+		err error
+	}
+
+	results := make([]auditorResult, len(auditorURLs))
+	var wg sync.WaitGroup
+	for i, url := range auditorURLs {
+		wg.Add(1)
+		go func(idx int, u string) {
+			defer wg.Done()
+			res, err := ForwardServerReplyToAuditor(ctx, httpClient, u, account, reply)
+			results[idx] = auditorResult{idx: idx, res: res, err: err}
+		}(i, url)
+	}
+	wg.Wait()
+
+	out := make([]AuditResponse, 0, len(auditorURLs))
+	for _, r := range results {
+		if r.err != nil {
+			out = append(out, AuditResponse{Verified: false, Error: r.err.Error()})
+			continue
+		}
+		out = append(out, r.res)
+	}
+	return out, nil
+}
+
+// AggregateAuditResponses combines multiple auditor responses into a single
+// verdict: verified only when every auditor verified without error; score is
+// the average of the individual scores.
+func AggregateAuditResponses(responses []AuditResponse) AuditResponse {
+	if len(responses) == 0 {
+		return AuditResponse{Verified: false, Error: "no auditor responses"}
+	}
+
+	verified := true
+	var total int64
+	count := 0
+	for _, r := range responses {
+		if r.Error != "" || !r.Verified {
+			verified = false
+			continue
+		}
+		total += r.Score
+		count++
+	}
+
+	var score int64
+	if count > 0 {
+		score = total / int64(count)
+	}
+	return AuditResponse{Verified: verified, Score: score}
 }

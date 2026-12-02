@@ -72,10 +72,10 @@ func TestRunSessionCollectsReplies(t *testing.T) {
 		t.Fatalf("GeneratePQCKeypair: %v", err)
 	}
 
-	a,_:=accounts.DeriveEVMAccount(testMnemonic,0)
+	a, _ := accounts.DeriveEVMAccount(testMnemonic, 0)
 	fmt.Println(a.Address)
-	p,_:=accounts.DeriveNativeAccount(testMnemonic,0)
-	fmt.Println(p.Address,p.PrivateKey,p.PublicKey)
+	p, _ := accounts.DeriveNativeAccount(testMnemonic, 0)
+	fmt.Println(p.Address, p.PrivateKey, p.PublicKey)
 	const txID = "tx-client-test"
 	var mu sync.Mutex
 	expiredSent := false
@@ -122,8 +122,9 @@ func TestRunSessionCollectsReplies(t *testing.T) {
 		}
 
 		const denom = "uqor"
+		const serverAddr = "qor1testserver"
 		result := "reply:" + body.Input
-		msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s", paid.SessionID, paid.TxID, paid.CallCount, paid.Amount, denom, result))
+		msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s:%s", paid.SessionID, paid.TxID, paid.CallCount, paid.Amount, denom, result, serverAddr))
 		sig, err := pqc.PQCSign(kp.SecretKey, msg)
 		if err != nil {
 			t.Errorf("PQCSign: %v", err)
@@ -141,6 +142,7 @@ func TestRunSessionCollectsReplies(t *testing.T) {
 			Result:       result,
 			ServerPubKey: hex.EncodeToString(kp.PublicKey),
 			ServerSigHex: hex.EncodeToString(sig),
+			Address:      serverAddr,
 		})
 	}))
 	defer srv.Close()

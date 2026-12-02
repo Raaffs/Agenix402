@@ -9,12 +9,14 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"strconv"
 
 	"qore402/crypto/sign"
 
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 )
+
 // ServerReply is a verified response returned by the server for one call.
 type ServerReply struct {
 	SessionID    string `json:"sessionId"`
@@ -25,6 +27,7 @@ type ServerReply struct {
 	Result       string `json:"result"`
 	ServerPubKey string `json:"serverPubKey"`
 	ServerSigHex string `json:"serverSigHex"`
+	Address      string `json:"address"`
 }
 
 // Call 1 -> 1 * baseAmount, Call 2 -> 2 * baseAmount, etc.
@@ -42,7 +45,7 @@ type SessionClient struct {
 	FrozenSeq      uint64
 	SeqInitialized bool
 	LastTxB64      string
-	TxID		   string
+	TxID           string
 }
 
 func NewSessionClient(httpClient *http.Client, wallet *sign.AgentWallet, endpoint, payTo string, txid string) *SessionClient {
@@ -54,7 +57,7 @@ func NewSessionClient(httpClient *http.Client, wallet *sign.AgentWallet, endpoin
 		Wallet:   wallet,
 		Endpoint: endpoint,
 		PayTo:    payTo,
-		TxID: 	  txid,
+		TxID:     txid,
 	}
 }
 
@@ -142,7 +145,6 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 			sid = ch.SessionID
 		}
 
-
 		receipt, err := c.Wallet.BuildOfflineHybridTx(recipient, amountUQOR, seq)
 		if err != nil {
 			return ServerReply{}, false, fmt.Errorf("sign hybrid tx: %w", err)
@@ -152,7 +154,7 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 
 		payloadMap := map[string]any{
 			"sessionId":      sid,
-			"txId" 	   : 	 c.TxID,
+			"txId":           c.TxID,
 			"callCount":      nextCall,
 			"amount":         amountUQOR,
 			"denom":          "uqor",
@@ -161,7 +163,6 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 			"MLDSPublicKey":  mldsaPubKey,
 			"ECDSAPublicKey": ecdsaPubKey,
 		}
-
 
 		payload, err := json.Marshal(payloadMap)
 		if err != nil {
@@ -198,7 +199,7 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 		return ServerReply{}, false, fmt.Errorf("decode server sig: %w", err)
 	}
 
-	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s", out.SessionID, out.TxID, out.CallCount, out.Amount, out.Denom, out.Result))
+	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s:%s", out.SessionID, out.TxID, out.CallCount, out.Amount, out.Denom, out.Result, out.Address))
 	if !pqc.PQCVerify(pubBytes, msg, sigBytes) {
 		return ServerReply{}, false, fmt.Errorf("invalid server PQC signature")
 	}
@@ -230,7 +231,7 @@ func (c *SessionClient) RunSession(ctx context.Context, basePayPerCallAmount int
 			}
 		}
 		replies = append(replies, reply)
-		fmt.Printf("session=%s call=%d seq=%d amount=%s uqor\n",
+		fmt.Fprintf(os.Stderr, "session=%s call=%d seq=%d amount=%s uqor\n",
 			c.SessionID, c.CallCount, c.FrozenSeq, nextUQORAmount(c.CallCount, basePayPerCallAmount))
 	}
 	return replies, nil

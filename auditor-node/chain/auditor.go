@@ -2,95 +2,75 @@ package chain
 
 import (
 	"context"
-	"crypto/ecdsa"
 	"fmt"
 	"math/big"
+
+	"auditornode/chain/txchannel"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
+	"github.com/ethereum/go-ethereum/crypto"
 	"github.com/ethereum/go-ethereum/ethclient"
-	"auditornode/chain/auditorregistry"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/accounts"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/tx"
 )
 
-// RegisterAuditorResult holds the outcome of a registerAuditor transaction.
-type RegisterAuditorResult struct {
+// AuditResult holds the outcome of a TxChannel.audit transaction.
+type AuditResult struct {
 	TxHash  common.Hash
 	Receipt *types.Receipt
 }
 
-func (q *QoreConn) newAuditorRegistry(ctx context.Context, registryAddr common.Address) (*auditorregistry.AuditorRegistry, *ethclient.Client, error) {
+// TxAudits holds the auditors and scores recorded for a transaction.
+type TxAudits struct {
+	Auditors []common.Address
+	Scores   []*big.Int
+}
+
+func (q *QoreConn) newTxChannel(ctx context.Context, txChannelAddr common.Address) (*txchannel.TxChannel, *ethclient.Client, error) {
 	ethClient, err := ethclient.DialContext(ctx, q.cfg.EVM)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dial evm %s: %w", q.cfg.EVM, err)
 	}
-	reg, err := auditorregistry.NewAuditorRegistry(registryAddr, ethClient)
+	ch, err := txchannel.NewTxChannel(txChannelAddr, ethClient)
 	if err != nil {
 		ethClient.Close()
-		return nil, nil, fmt.Errorf("bind AuditorRegistry %s: %w", registryAddr.Hex(), err)
+		return nil, nil, fmt.Errorf("bind TxChannel %s: %w", txChannelAddr.Hex(), err)
 	}
-	return reg, ethClient, nil
+	return ch, ethClient, nil
 }
 
-// RegisterAuditor calls registerAuditor(baseModel) on the AuditorRegistry contract,
-// waits for the transaction to be mined, and returns the receipt.
-func (q *QoreConn) RegisterAuditor(
+// Audit opens an EVM window using the mnemonic's native + ML-DSA keys, derives the
+// EVM key from the mnemonic, and calls audit(txId, score) on TxChannel.
+func (q *QoreConn) Audit(
 	ctx context.Context,
-	registryAddr common.Address,
-	privateKey *ecdsa.PrivateKey,
-	baseModel string,
-) (*RegisterAuditorResult, error) {
-	reg, ethClient, err := q.newAuditorRegistry(ctx, registryAddr)
-	if err != nil {
-		return nil, err
-	}
-	defer ethClient.Close()
-
-	chainID, err := ethClient.ChainID(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("fetch chain id: %w", err)
-	}
-	opts, err := bind.NewKeyedTransactorWithChainID(privateKey, chainID)
-	if err != nil {
-		return nil, fmt.Errorf("create transactor: %w", err)
-	}
-	opts.Context = ctx
-
-	txn, err := reg.RegisterAuditor(opts, baseModel)
-	if err != nil {
-		return nil, fmt.Errorf("send registerAuditor: %w", err)
-	}
-	receipt, err := bind.WaitMined(ctx, ethClient, txn)
-	if err != nil {
-		return nil, fmt.Errorf("wait for registerAuditor %s: %w", txn.Hash().Hex(), err)
-	}
-	if receipt.Status != types.ReceiptStatusSuccessful {
-		return nil, fmt.Errorf("registerAuditor %s reverted (status=%d)", txn.Hash().Hex(), receipt.Status)
-	}
-	return &RegisterAuditorResult{
-		TxHash:  txn.Hash(),
-		Receipt: receipt,
-	}, nil
-}
-
-// SlashScoreResult holds the outcome of a slashscore transaction.
-type SlashScoreResult struct {
-	TxHash  common.Hash
-	Receipt *types.Receipt
-}
-
-// SlashScore calls slashscore(txId, auditorList, scores, mode) on the AuditorRegistry contract.
-// Only the txChannel address can call this; the caller must supply the matching private key.
-func (q *QoreConn) SlashScore(
-	ctx context.Context,
-	registryAddr common.Address,
-	privateKey *ecdsa.PrivateKey,
+	txChannelAddr common.Address,
 	txID [32]byte,
-	auditorList []common.Address,
-	scores []*big.Int,
-	mode uint8,
-) (*SlashScoreResult, error) {
-	reg, ethClient, err := q.newAuditorRegistry(ctx, registryAddr)
+	score *big.Int,
+) (*AuditResult, error) {
+	if q.cfg.Mnemonic == "" {
+		return nil, fmt.Errorf("QORE_MNEMONIC is required")
+	}
+
+	acc, err := accounts.DeriveNativeAccount(q.cfg.Mnemonic, 0)
+	if err != nil {
+		return nil, fmt.Errorf("derive native account: %w", err)
+	}
+	evmAcc, err := accounts.DeriveEVMAccount(q.cfg.Mnemonic, 0)
+	if err != nil {
+		return nil, fmt.Errorf("derive evm account: %w", err)
+	}
+	privateKey, err := crypto.ToECDSA(evmAcc.PrivateKey)
+	if err != nil {
+		return nil, fmt.Errorf("parse evm private key: %w", err)
+	}
+
+	if _, err := q.OpenEVMWindow(ctx, acc.Address, 100, 10, "100000", tx.BroadcastHybridParams{}); err != nil {
+		return nil, fmt.Errorf("open evm window: %w", err)
+	}
+
+	ch, ethClient, err := q.newTxChannel(ctx, txChannelAddr)
 	if err != nil {
 		return nil, err
 	}
@@ -106,57 +86,41 @@ func (q *QoreConn) SlashScore(
 	}
 	opts.Context = ctx
 
-	txn, err := reg.Slashscore(opts, txID, auditorList, scores, mode)
+	txn, err := ch.Audit(opts, txID, score)
 	if err != nil {
-		return nil, fmt.Errorf("send slashscore: %w", err)
+		return nil, fmt.Errorf("send audit: %w", err)
 	}
 	receipt, err := bind.WaitMined(ctx, ethClient, txn)
 	if err != nil {
-		return nil, fmt.Errorf("wait for slashscore %s: %w", txn.Hash().Hex(), err)
+		return nil, fmt.Errorf("wait for audit %s: %w", txn.Hash().Hex(), err)
 	}
 	if receipt.Status != types.ReceiptStatusSuccessful {
-		return nil, fmt.Errorf("slashscore %s reverted (status=%d)", txn.Hash().Hex(), receipt.Status)
+		return nil, fmt.Errorf("audit %s reverted (status=%d)", txn.Hash().Hex(), receipt.Status)
 	}
-	return &SlashScoreResult{
+	return &AuditResult{
 		TxHash:  txn.Hash(),
 		Receipt: receipt,
 	}, nil
 }
 
-// GetTrustScore reads the current trust score for an auditor address (view call, no gas).
-func (q *QoreConn) GetTrustScore(
+// GetTxAudits calls getTxAudits(txId) on TxChannel and returns the recorded auditors and scores.
+func (q *QoreConn) GetTxAudits(
 	ctx context.Context,
-	registryAddr common.Address,
-	auditorAddr common.Address,
-) (*big.Int, error) {
-	reg, ethClient, err := q.newAuditorRegistry(ctx, registryAddr)
+	txChannelAddr common.Address,
+	txID [32]byte,
+) (*TxAudits, error) {
+	ch, ethClient, err := q.newTxChannel(ctx, txChannelAddr)
 	if err != nil {
 		return nil, err
 	}
 	defer ethClient.Close()
 
-	score, err := reg.GetTrustScore(&bind.CallOpts{Context: ctx}, auditorAddr)
+	out, err := ch.GetTxAudits(&bind.CallOpts{Context: ctx}, txID)
 	if err != nil {
-		return nil, fmt.Errorf("getTrustScore for %s: %w", auditorAddr.Hex(), err)
+		return nil, fmt.Errorf("getTxAudits for %x: %w", txID, err)
 	}
-	return score, nil
-}
-
-// IsActiveAuditor returns whether the auditor is currently active (view call).
-func (q *QoreConn) IsActiveAuditor(
-	ctx context.Context,
-	registryAddr common.Address,
-	auditorAddr common.Address,
-) (bool, error) {
-	reg, ethClient, err := q.newAuditorRegistry(ctx, registryAddr)
-	if err != nil {
-		return false, err
-	}
-	defer ethClient.Close()
-
-	active, err := reg.IsActiveAuditor(&bind.CallOpts{Context: ctx}, auditorAddr)
-	if err != nil {
-		return false, fmt.Errorf("isActiveAuditor for %s: %w", auditorAddr.Hex(), err)
-	}
-	return active, nil
+	return &TxAudits{
+		Auditors: out.AuditorsList,
+		Scores:   out.ScoresList,
+	}, nil
 }

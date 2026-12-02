@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -16,6 +17,8 @@ import (
 	"sync"
 	"time"
 
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/accounts"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/authenticator"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 )
 
@@ -59,10 +62,12 @@ type SignedOutput struct {
 	Result       string `json:"result"`
 	ServerPubKey string `json:"serverPubKey"`
 	ServerSigHex string `json:"serverSigHex"`
+	Address      string `json:"address"`
 }
 
 type SessionServer struct {
 	mu       sync.RWMutex
+	acc      string
 	sessions map[string]*SessionState
 	ttl      time.Duration
 	payTo    string
@@ -74,7 +79,7 @@ type SessionServer struct {
 	keypair  pqc.Keypair
 }
 
-func NewSessionServer(payTo, hfToken, hfModel string, basePay int64, ttl time.Duration) (*SessionServer, error) {
+func NewSessionServer(payTo, hfToken, hfModel string, basePay int64, ttl time.Duration, mnemomic string, index uint) (*SessionServer, error) {
 	if ttl <= 0 {
 		ttl = defaultTTL
 	}
@@ -85,7 +90,12 @@ func NewSessionServer(payTo, hfToken, hfModel string, basePay int64, ttl time.Du
 		hfModel = defaultHFModel
 	}
 
-	kp, err := pqc.GeneratePQCKeypair()
+	acc, err := accounts.DeriveNativeAccount(mnemomic, uint32(index))
+	if err != nil {
+		return nil, err
+	}
+
+	kp, err := authenticator.DerivePQCCanonical(acc.Address, mnemomic)
 	if err != nil {
 		return nil, fmt.Errorf("init PQC keypair: %w", err)
 	}
@@ -100,11 +110,12 @@ func NewSessionServer(payTo, hfToken, hfModel string, basePay int64, ttl time.Du
 		hfModel:  hfModel,
 		httpCli:  &http.Client{Timeout: 30 * time.Second},
 		keypair:  kp,
+		acc:      acc.Address,
 	}, nil
 }
 
 func (s *SessionServer) signOutput(sessionID, txid string, callCount int64, amount, denom, result string) (SignedOutput, error) {
-	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s", sessionID, txid, callCount, amount, denom, result))
+	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s:%s", sessionID, txid, callCount, amount, denom, result, s.acc))
 	sig, err := pqc.PQCSign(s.keypair.SecretKey, msg)
 	if err != nil {
 		return SignedOutput{}, err
@@ -119,6 +130,7 @@ func (s *SessionServer) signOutput(sessionID, txid string, callCount int64, amou
 		Result:       result,
 		ServerPubKey: hex.EncodeToString(s.keypair.PublicKey),
 		ServerSigHex: hex.EncodeToString(sig),
+		Address:      s.acc,
 	}, nil
 }
 
@@ -338,22 +350,121 @@ func (s *SessionServer) HandleSketchyCNN(w http.ResponseWriter, r *http.Request)
 	s.handleEndpoint(w, r, s.sketchyCNN)
 }
 
+type agentConfig struct {
+	addr     string
+	payTo    string
+	model    string
+	budget   int64
+	ttl      time.Duration
+	mnemonic string
+	index    uint
+}
+
 func main() {
-	srv, err := NewSessionServer(
-		payToAddress,
-		os.Getenv("HF_TOKEN"),
-		os.Getenv("HF_MODEL"),
-		1_000_000,
-		defaultTTL,
-	)
-	if err != nil {
-		log.Fatal(err)
+	_ = loadDotEnvIfExists(".env")
+
+	baseModel := envOrDefault("HF_MODEL", defaultHFModel)
+	mnemonic := envOrDefault("mnemonic", os.Getenv("QORE_MNEMONIC"))
+	payTo := envOrDefault("PAY_TO_ADDRESS", payToAddress)
+
+	configs := []agentConfig{
+		{
+			addr:     ":4021",
+			payTo:    payTo,
+			model:    baseModel,
+			budget:   1_000_000,
+			ttl:      defaultTTL,
+			mnemonic: mnemonic,
+			index:    1,
+		},
+		{
+			addr:     ":4022",
+			payTo:    payTo,
+			model:    envOrDefault("AI_NODE_2_MODEL", baseModel),
+			budget:   500_000,
+			ttl:      10 * time.Minute,
+			mnemonic: mnemonic,
+			index:    2,
+		},
+		{
+			addr:     ":4023",
+			payTo:    payTo,
+			model:    envOrDefault("AI_NODE_3_MODEL", baseModel),
+			budget:   500_000,
+			ttl:      2 * time.Minute,
+			mnemonic: mnemonic,
+			index:    3,
+		},
 	}
 
-	mux := http.NewServeMux()
-	mux.HandleFunc("/cnn", srv.HandleCNN)
-	mux.HandleFunc("/sketchycnn", srv.HandleSketchyCNN)
+	errCh := make(chan error, len(configs))
 
-	log.Println("listening on :4021 (/cnn and /sketchycnn)")
-	log.Fatal(http.ListenAndServe(":4021", mux))
+	for _, cfg := range configs {
+		go func(c agentConfig) {
+			srv, err := NewSessionServer(
+				c.payTo,
+				os.Getenv("HF_TOKEN"),
+				c.model,
+				c.budget,
+				c.ttl,
+				c.mnemonic,
+				c.index,
+			)
+			if err != nil {
+				errCh <- fmt.Errorf("%s init: %w", c.addr, err)
+				return
+			}
+
+			mux := http.NewServeMux()
+			mux.HandleFunc("/cnn", srv.HandleCNN)
+			mux.HandleFunc("/sketchycnn", srv.HandleSketchyCNN)
+			mux.HandleFunc("/.well-known/agent.json", srv.HandleAgentCard)
+
+			log.Printf("listening on %s (model=%s, budget=%d)\n", c.addr, c.model, c.budget)
+			if err := http.ListenAndServe(c.addr, mux); err != nil {
+				errCh <- fmt.Errorf("%s serve: %w", c.addr, err)
+			}
+		}(cfg)
+	}
+
+	log.Fatal(<-errCh)
+}
+
+func envOrDefault(key, fallback string) string {
+	if v := strings.TrimSpace(os.Getenv(key)); v != "" {
+		return v
+	}
+	return fallback
+}
+
+// loadDotEnvIfExists loads a simple KEY=VALUE .env file. Real environment
+// variables take precedence over values in the file.
+func loadDotEnvIfExists(path string) error {
+	f, err := os.Open(path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return nil
+		}
+		return err
+	}
+	defer f.Close()
+
+	scanner := bufio.NewScanner(f)
+	for scanner.Scan() {
+		line := strings.TrimSpace(scanner.Text())
+		if line == "" || strings.HasPrefix(line, "#") {
+			continue
+		}
+		line = strings.TrimPrefix(line, "export ")
+		key, val, ok := strings.Cut(line, "=")
+		if !ok {
+			continue
+		}
+		key = strings.TrimSpace(key)
+		val = strings.Trim(strings.TrimSpace(val), `"'`)
+		if _, exists := os.LookupEnv(key); !exists {
+			_ = os.Setenv(key, val)
+		}
+	}
+	return scanner.Err()
 }

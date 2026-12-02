@@ -4,36 +4,40 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math/big"
+	// "math/big"
 	"net/http"
 	"time"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"qore402/internal/a2a"
 	"qore402/chain"
 	"qore402/crypto/sign"
+	"qore402/internal/a2a"
 )
+
 type FindAuditorsArgs struct {
-	RegistryAddress string  `json:"registry_address" jsonschema:"AuditorRegistry contract hex address"`
+	RegistryAddress string  `json:"registry_address,omitempty" jsonschema:"AuditorRegistry contract hex address (defaults to AUDITOR_REGISTRY_ADDR env)"`
 	StartBlock      uint64  `json:"start_block" jsonschema:"Start block for auditor event logs"`
 	EndBlock        *uint64 `json:"end_block,omitempty" jsonschema:"Optional end block"`
 }
 
 type ForwardToAuditorArgs struct {
-	AuditorURL string         `json:"auditor_url" jsonschema:"Auditor endpoint URL"`
-	Account    string         `json:"account" jsonschema:"Account address being audited"`
-	Reply      a2a.ServerReply `json:"reply" jsonschema:"ServerReply returned from the x402 session"`
+	AuditorURLs []string        `json:"auditor_urls" jsonschema:"Auditor endpoint URLs (3-4 recommended)"`
+	Account     string          `json:"account" jsonschema:"Account address being audited"`
+	Reply       a2a.ServerReply `json:"reply" jsonschema:"ServerReply returned from the x402 session"`
 }
 
 type Dependencies struct {
-	Wallet      *sign.AgentWallet
-	Conn        *chain.QoreConn
-	HTTPClient  *http.Client
+	Wallet              *sign.AgentWallet
+	Conn                *chain.QoreConn
+	HTTPClient          *http.Client
+	AgentRegistryAddr   string
+	AuditorRegistryAddr string
+	TxChannelAddr       string
 }
 
 type FindRegisteredAgentsArgs struct {
-	RegistryAddress string  `json:"registry_address" jsonschema:"AgentRegistry contract hex address"`
+	RegistryAddress string  `json:"registry_address,omitempty" jsonschema:"AgentRegistry contract hex address (defaults to AGENT_REGISTRY_ADDR env)"`
 	StartBlock      uint64  `json:"start_block" jsonschema:"Start block for AgentRegistered filter"`
 	EndBlock        *uint64 `json:"end_block,omitempty" jsonschema:"Optional end block"`
 	MaxRiskScore    int64   `json:"max_risk_score,omitempty" jsonschema:"Optional exclusive risk score ceiling (e.g. 40)"`
@@ -63,12 +67,29 @@ type SignHybridTxResult struct {
 	SignedPayload []byte `json:"signed_payload"`
 }
 
+// MCP structuredContent must be a JSON object, so list results are wrapped.
+type AgentCardsResult struct {
+	Cards []a2a.AgentCardResult `json:"cards"`
+}
+
+type RegisteredAgentsResult struct {
+	Agents []chain.RegisteredAgent `json:"agents"`
+}
+
+type RegisteredAuditorsResult struct {
+	Auditors []chain.RegisteredAuditor `json:"auditors"`
+}
+
+type X402SessionResult struct {
+	Replies []a2a.ServerReply `json:"replies"`
+}
+
 type RunX402SessionArgs struct {
-	Endpoint         string   `json:"endpoint" jsonschema:"Selected agent endpoint URL from /.well-known/agent.json"`
-	PayTo            string   `json:"pay_to" jsonschema:"Recipient / payTo address"`
-	TxID             string   `json:"tx_id,omitempty" jsonschema:"Optional session or payment tx ID"`
-	BasePayPerCall   int64    `json:"base_pay_per_call" jsonschema:"Base payment amount per call"`
-	Inputs           []string `json:"inputs" jsonschema:"Input payloads to send in the session"`
+	Endpoint       string   `json:"endpoint" jsonschema:"Selected agent endpoint URL from /.well-known/agent.json"`
+	PayTo          string   `json:"pay_to" jsonschema:"Recipient / payTo address"`
+	TxID           string   `json:"tx_id,omitempty" jsonschema:"Optional session or payment tx ID"`
+	BasePayPerCall int64    `json:"base_pay_per_call" jsonschema:"Base payment amount per call"`
+	Inputs         []string `json:"inputs" jsonschema:"Input payloads to send in the session"`
 }
 
 func toJSONResult(v any) (*mcp.CallToolResult, error) {
@@ -95,32 +116,31 @@ func New(deps Dependencies) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "find_registered_agents",
 		Description: "Queries AgentRegistered events and enriches each agent with its latest trust score.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args FindRegisteredAgentsArgs) (*mcp.CallToolResult, []chain.RegisteredAgent, error) {
-		agents, err := deps.Conn.FindRegisteredAgents(ctx, common.HexToAddress(args.RegistryAddress), args.StartBlock, args.EndBlock)
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args FindRegisteredAgentsArgs) (*mcp.CallToolResult, RegisteredAgentsResult, error) {
+		registry := args.RegistryAddress
+		if registry == "" {
+			registry = deps.AgentRegistryAddr
+		}
+		if registry == "" {
+			return nil, RegisteredAgentsResult{}, fmt.Errorf("registry_address is required (set AGENT_REGISTRY_ADDR)")
+		}
+		agents, err := deps.Conn.FindRegisteredAgents(ctx, common.HexToAddress(registry), args.StartBlock, args.EndBlock)
 		if err != nil {
-			return nil, nil, err
+			return nil, RegisteredAgentsResult{}, err
 		}
-		if args.MaxRiskScore > 0 {
-			limit := big.NewInt(args.MaxRiskScore)
-			filtered := make([]chain.RegisteredAgent, 0, len(agents))
-			for _, ag := range agents {
-				if ag.Score != nil && ag.Score.Cmp(limit) < 0 {
-					filtered = append(filtered, ag)
-				}
-			}
-			agents = filtered
-		}
-		res, err := toJSONResult(agents)
-		return res, agents, err
+		
+		out := RegisteredAgentsResult{Agents: agents}
+		res, err := toJSONResult(out)
+		return res, out, err
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "fetch_agent_cards",
 		Description: "Fetches /.well-known/agent.json in parallel for candidate agentCardURIs with timeout handling.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args FetchAgentCardsArgs) (*mcp.CallToolResult, []a2a.AgentCardResult, error) {
-		cards := a2a.FetchAgentCards(ctx, args.URIs)
-		res, err := toJSONResult(cards)
-		return res, cards, err
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args FetchAgentCardsArgs) (*mcp.CallToolResult, AgentCardsResult, error) {
+		out := AgentCardsResult{Cards: a2a.FetchAgentCards(ctx, args.URIs)}
+		res, err := toJSONResult(out)
+		return res, out, err
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{
@@ -159,36 +179,49 @@ func New(deps Dependencies) *mcp.Server {
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "run_x402_session",
 		Description: "Runs an x402 payment session against the chosen agent endpoint and returns ServerReply items.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args RunX402SessionArgs) (*mcp.CallToolResult, []a2a.ServerReply, error) {
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args RunX402SessionArgs) (*mcp.CallToolResult, X402SessionResult, error) {
 		sess := a2a.NewSessionClient(httpClient, deps.Wallet, args.Endpoint, args.PayTo, args.TxID)
 		replies, err := sess.RunSession(ctx, args.BasePayPerCall, args.Inputs)
 		if err != nil {
-			return nil, nil, err
+			return nil, X402SessionResult{}, err
 		}
-		res, err := toJSONResult(replies)
-		return res, replies, err
+		out := X402SessionResult{Replies: replies}
+		res, err := toJSONResult(out)
+		return res, out, err
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "find_registered_auditors",
 		Description: "Queries registered auditors and their trust scores and base models from the auditor registry.",
-	}, func(ctx context.Context, _ *mcp.CallToolRequest, args FindAuditorsArgs) (*mcp.CallToolResult, []chain.RegisteredAuditor, error) {
-		auditors, err := deps.Conn.FindRegisteredAuditors(ctx, common.HexToAddress(args.RegistryAddress), args.StartBlock, args.EndBlock)
-		if err != nil {
-			return nil, nil, err
+	}, func(ctx context.Context, _ *mcp.CallToolRequest, args FindAuditorsArgs) (*mcp.CallToolResult, RegisteredAuditorsResult, error) {
+		registry := args.RegistryAddress
+		if registry == "" {
+			registry = deps.AuditorRegistryAddr
 		}
-		res, err := toJSONResult(auditors)
-		return res, auditors, err
+		if registry == "" {
+			return nil, RegisteredAuditorsResult{}, fmt.Errorf("registry_address is required (set AUDITOR_REGISTRY_ADDR)")
+		}
+		auditors, err := deps.Conn.FindRegisteredAuditors(ctx, common.HexToAddress(registry), args.StartBlock, args.EndBlock)
+		if err != nil {
+			return nil, RegisteredAuditorsResult{}, err
+		}
+		out := RegisteredAuditorsResult{Auditors: auditors}
+		res, err := toJSONResult(out)
+		return res, out, err
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{
 		Name:        "forward_server_reply_to_auditor",
-		Description: "Forwards an x402 ServerReply to an auditor endpoint to verify result given by agent. Auditor also verifies signatures and hashes.",
+		Description: "Forwards an x402 ServerReply to multiple auditor endpoints concurrently and aggregates their verification verdicts and scores.",
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, args ForwardToAuditorArgs) (*mcp.CallToolResult, a2a.AuditResponse, error) {
-		resp, err := a2a.ForwardServerReplyToAuditor(ctx, httpClient, args.AuditorURL, args.Account, args.Reply)
+		if len(args.AuditorURLs) == 0 {
+			return nil, a2a.AuditResponse{}, fmt.Errorf("no auditor urls provided")
+		}
+		responses, err := a2a.ForwardServerReplyToAuditors(ctx, httpClient, args.AuditorURLs, args.Account, args.Reply)
 		if err != nil {
 			return nil, a2a.AuditResponse{}, err
 		}
+		resp := a2a.AggregateAuditResponses(responses)
 		res, err := toJSONResult(resp)
 		return res, resp, err
 	})

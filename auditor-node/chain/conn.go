@@ -38,6 +38,7 @@ type QoreConn struct {
 	cfg  Config
 	sdk  *client.Client
 	http *http.Client
+	Acc  accounts.Secp256k1Account
 }
 
 // Dial creates a new QoreConn from cfg.
@@ -93,6 +94,7 @@ func (q *QoreConn) OpenEVMWindow(
 	if err != nil {
 		return nil, fmt.Errorf("derive native account: %w", err)
 	}
+	q.Acc=acc;
 	pqcKey, err := authenticator.DerivePQCCanonical(acc.Address, q.cfg.Mnemonic)
 	if err != nil {
 		return nil, fmt.Errorf("derive pqc key pair: %w", err)
@@ -117,11 +119,11 @@ func (q *QoreConn) OpenEVMWindow(
 	if err != nil {
 		return nil, fmt.Errorf("build hybrid messages: %w", err)
 	}
-	payload, err := json.Marshal(receipt)
-	if err != nil {
-		return nil, fmt.Errorf("marshal built tx: %w", err)
+
+	resp,err:=tx.Broadcast(q.sdk.Network.Endpoints.REST,receipt.PQCSignedMessage,tx.BroadcastSync,q.http);if err!=nil{
+		return nil,fmt.Errorf("Failed to open evm window %w",err)
 	}
-	return payload, nil
+	return resp, nil
 }
 
 // GetAccountDetails fetches account_number and sequence from the Cosmos REST API.

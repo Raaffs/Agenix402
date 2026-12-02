@@ -1,0 +1,31 @@
+{
+  "protocolVersion": "0.3.0",
+  "name": "Qore402 AI Node",
+  "description": "Pay-per-call image classification node.",
+  "url": "http://localhost:4021",
+  "preferredTransport": "HTTP+JSON",
+  "version": "1.0.0",
+  "capabilities": {
+    "streaming": false,
+    "pushNotifications": false
+  },
+  "defaultInputModes": ["application/json"],
+  "defaultOutputModes": ["application/json"],
+  "skills": [
+    {
+      "id": "cnn",
+      "name": "Cat Image Classifier",
+      "description": "Reports whether an image contains a cat. POST /cnn",
+      "tags": ["image", "classification"],
+      "url" : "http://localhost:4021/cnn"
+    },
+    {
+      "id": "sketchycnn",
+      "name": "Sketchy CNN",
+      "description": "Placeholder classifier for testing. POST /sketchycnn",
+      "tags": ["testing"],
+      "url" : "http://localhost:4021/sketchycnn"
+      
+    }
+  ]
+}

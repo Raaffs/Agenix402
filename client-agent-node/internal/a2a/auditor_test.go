@@ -33,9 +33,10 @@ func signedTestServerReply(t *testing.T) ServerReply {
 		Amount:    "1000000",
 		Denom:     "uqor",
 		Result:    "yes (0.99)",
+		Address:   "qor1testserver",
 	}
-	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s",
-		reply.SessionID, reply.TxID, reply.CallCount, reply.Amount, reply.Denom, reply.Result))
+	msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s:%s",
+		reply.SessionID, reply.TxID, reply.CallCount, reply.Amount, reply.Denom, reply.Result, reply.Address))
 	sig, err := pqc.PQCSign(kp.SecretKey, msg)
 	if err != nil {
 		t.Fatalf("PQCSign: %v", err)

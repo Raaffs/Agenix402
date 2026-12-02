@@ -24,7 +24,7 @@ type Config struct {
 	FeeDenom         string
 	DefaultFeeAmount string
 	DefaultGasLimit  string
-	RestURL			 string 
+	RestURL          string
 }
 
 type AgentWallet struct {
@@ -35,8 +35,8 @@ type AgentWallet struct {
 	feeDenom         string
 	defaultFeeAmount string
 	defaultGasLimit  string
-	AccountNumber	uint64
-	REST 			string 
+	AccountNumber    uint64
+	REST             string
 }
 
 type SignTxParams struct {
@@ -65,9 +65,17 @@ func NewAgentWallet(cfg Config) (*AgentWallet, error) {
 		return nil, fmt.Errorf("derive pqc keypair: %w", err)
 	}
 
-	sbVersion, err := signbytes.ResolveOffline(cfg.ChainID, signbytes.Auto)
-	if err != nil {
+	// Testnet chain IDs can map to more than one sign-bytes version, so resolve
+	// against REST when available and fall back to the offline mapping.
+	sbVersion, err := signbytes.Resolve(context.Background(), cfg.RestURL, cfg.ChainID, signbytes.Auto)
+	if err != nil && cfg.RestURL != "" {
 		return nil, fmt.Errorf("resolve signbytes version: %w", err)
+	}
+	if err != nil {
+		sbVersion, err = signbytes.ResolveOffline(cfg.ChainID, signbytes.Auto)
+		if err != nil {
+			return nil, fmt.Errorf("resolve signbytes version: %w", err)
+		}
 	}
 
 	feeDenom := cfg.FeeDenom
@@ -83,9 +91,9 @@ func NewAgentWallet(cfg Config) (*AgentWallet, error) {
 		gasLimit = "220000"
 	}
 
-	accNo,_,err:=GetAccountDetails(context.Background(),acc.Address, cfg.RestURL);
-	if err!=nil{
-		return nil, fmt.Errorf("failed initializing wallet : %w",err)
+	accNo, _, err := GetAccountDetails(context.Background(), acc.Address, cfg.RestURL)
+	if err != nil {
+		return nil, fmt.Errorf("failed initializing wallet : %w", err)
 	}
 
 	return &AgentWallet{
@@ -96,8 +104,8 @@ func NewAgentWallet(cfg Config) (*AgentWallet, error) {
 		feeDenom:         feeDenom,
 		defaultFeeAmount: feeAmount,
 		defaultGasLimit:  gasLimit,
-		AccountNumber: accNo,
-		REST: cfg.RestURL,
+		AccountNumber:    accNo,
+		REST:             cfg.RestURL,
 	}, nil
 }
 
@@ -108,36 +116,35 @@ func (w *AgentWallet) Address() string {
 func (w *AgentWallet) ChainID() string {
 	return w.chainID
 }
-func (w *AgentWallet)GetMLDSAAndECDSAPublicKey()([]byte,[]byte){
-	return w.pqcKey.PublicKey,w.account.PublicKey
+func (w *AgentWallet) GetMLDSAAndECDSAPublicKey() ([]byte, []byte) {
+	return w.pqcKey.PublicKey, w.account.PublicKey
 }
 
-
 func (w *AgentWallet) BuildOfflineHybridTx(
-	to string, 
-	amount string, 
+	to string,
+	amount string,
 	sequence uint64,
 
 ) ([]byte, error) {
 
-	feeAmount :=  w.defaultFeeAmount
-	
-	gasLimit :=  w.defaultGasLimit
+	feeAmount := w.defaultFeeAmount
 
+	gasLimit := w.defaultGasLimit
 
 	fromAddr, err := sdk.AccAddressFromBech32(w.Address())
 	if err != nil {
-		return nil,err
+		return nil, err
 	}
 	toAddr, err := sdk.AccAddressFromBech32(to) // <-- Your "to" address
 	if err != nil {
-		return nil,err
+		return nil, err
 	}
-	amt,err:=parseAmount(w.feeDenom,amount);if err!=nil{
-		return nil, fmt.Errorf("failed to parse amount %w",err)
+	amt, err := parseAmount(w.feeDenom, amount)
+	if err != nil {
+		return nil, fmt.Errorf("failed to parse amount %w", err)
 	}
-	
-	sendMsg:=banktypes.NewMsgSend(fromAddr,toAddr,amt)
+
+	sendMsg := banktypes.NewMsgSend(fromAddr, toAddr, amt)
 
 	built, err := tx.BuildHybridMessages(tx.BuildHybridMessagesParams{
 		Account:          w.account,
@@ -162,22 +169,23 @@ func (w *AgentWallet) BuildOfflineHybridTx(
 
 }
 
-func (w *AgentWallet) SignHybridTxBase64(to string, amount string,seq uint64) (string, error) {
-	raw, err := w.BuildOfflineHybridTx(to,amount, seq)
+func (w *AgentWallet) SignHybridTxBase64(to string, amount string, seq uint64) (string, error) {
+	raw, err := w.BuildOfflineHybridTx(to, amount, seq)
 	if err != nil {
 		return "", err
 	}
 	return base64.StdEncoding.EncodeToString(raw), nil
 }
 
-func GetAccountDetails(ctx context.Context, addr string,url string)(uint64,uint64,error){
-	accNo,seqNo, err:=chain.GetAccountDetails(ctx,addr,url);if err!=nil{
-		return 0,0,err
+func GetAccountDetails(ctx context.Context, addr string, url string) (uint64, uint64, error) {
+	accNo, seqNo, err := chain.GetAccountDetails(ctx, addr, url)
+	if err != nil {
+		return 0, 0, err
 	}
-	return accNo,seqNo,nil
+	return accNo, seqNo, nil
 }
 
-func parseAmount(denom ,amountStr string) (sdk.Coins, error) {
+func parseAmount(denom, amountStr string) (sdk.Coins, error) {
 	// Returns (math.Int, bool)
 	amt, ok := math.NewIntFromString(amountStr)
 	if !ok || !amt.IsPositive() {

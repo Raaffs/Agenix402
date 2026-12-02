@@ -8,13 +8,16 @@ import (
 )
 
 type Config struct {
-	Target      string // "localnet" or "testnet"
-	REST        string
-	RPC         string
-	EVM         string
-	EVMWS       string
-	MLDSASeed   string
-	Mnemonic	string
+	Target              string // "localnet" or "testnet"
+	REST                string
+	RPC                 string
+	EVM                 string
+	EVMWS               string
+	MLDSASeed           string
+	Mnemonic            string
+	AgentRegistryAddr   string
+	AuditorRegistryAddr string
+	TxChannelAddr       string
 }
 
 func Load(envFile string) (Config, error) {
@@ -48,6 +51,9 @@ func Load(envFile string) (Config, error) {
 
 	cfg.MLDSASeed = strings.TrimSpace(os.Getenv("QORE_MLDSA_SEED_HEX"))
 	cfg.Mnemonic = strings.TrimSpace(os.Getenv("QORE_MNEMONIC"))
+	cfg.AgentRegistryAddr = strings.TrimSpace(os.Getenv("AGENT_REGISTRY_ADDR"))
+	cfg.AuditorRegistryAddr = strings.TrimSpace(os.Getenv("AUDITOR_REGISTRY_ADDR"))
+	cfg.TxChannelAddr = strings.TrimSpace(os.Getenv("TX_CHANNEL_ADDR"))
 	return cfg, nil
 }
 
