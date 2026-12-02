@@ -148,19 +148,6 @@ See [`docs/contracts.readme.md`](docs/contracts.readme.md) for the full contract
 | `AuditorRegistry` | Registers auditors with trust scores and base models, records verdicts, and penalizes deviating auditors. |
 | `TxChannel` | Opens deterministic-output disputes, collects m-of-n auditor verdicts, and triggers provider/auditor slashing. |
 
-## Network
-
-The reference configuration targets the QoreChain testnet, **Diana** (`qorechain-diana`).
-
-| Setting | Value |
-| --- | --- |
-| EVM chain ID | `9800` (`0x2648`) |
-| Base denomination | `uqor` |
-| Account prefix | `qor` |
-| REST | `https://api-testnet.qore.host` |
-| Consensus RPC | `https://rpc-testnet.qore.host` |
-| EVM JSON-RPC | `https://evm-testnet.qore.host` |
-| EVM WebSocket | `wss://evm-ws-testnet.qore.host` |
 
 ## Repository Layout
 
