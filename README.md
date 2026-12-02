@@ -51,64 +51,24 @@ flowchart LR
 
 ## Core Features
 
-### HTTP 402 + Flexible Metered Billing
+The main capabilities, in plain terms:
 
-Implements HTTP 402 payment challenges to communicate the required cumulative `uqor` payment. Supports both pay-per-minute and pay-per-call billing, allowing clients to authorize usage through progressively increasing, signed cumulative vouchers as the stream progresses.
+| Feature | What it does | Status |
+| --- | --- | --- |
+| **Pay-per-call billing** | The client asks for work, receives an HTTP `402 Payment Required` price, and retries with a signed cumulative `uqor` voucher. The provider can always see the total amount authorized so far. | Implemented |
+| **Pay-per-minute billing** | The same voucher mechanism is designed to meter time-based access instead of individual calls. | Planned |
+| **Post-quantum signatures** | ML-DSA-87 signs payment vouchers and provider responses, so tampering is detectable even with future quantum computers. ML-KEM is intended to protect session traffic. | ML-DSA implemented; ML-KEM streaming planned |
+| **Registration proof** | `AgentRegistry` stores hashes of each provider's ML-DSA-87 public key and signature, and can verify the signature through QoreChain's PQC precompile. Public keys must be `2592` bytes and signatures `4627` bytes. | Implemented; precompile currently disabled on testnet |
+| **Risk screening** | Before a provider is accepted, QoreChain AI precompiles rate its risk and anomaly level. The combined score is `(riskScore * 60 + anomalyScore * 40) / 100`; anomalous or high-risk providers are rejected, and accepted providers start at trust `50`. | Implemented |
+| **Agent and auditor discovery** | Clients find providers and independent auditors from on-chain registration events, then fetch provider details from public A2A agent cards. | Implemented |
+| **Dispute resolution** | A client commits a hash of the disputed input to `TxChannel`. Auditors independently re-check the signed output and submit scores. Once `requiredAuditors` votes are in, the dispute is finalized; the deployed testnet contract currently requires `2` votes and allows `600` seconds. | Contract implemented; MCP/orchestrator wiring incomplete |
+| **Provider accountability** | Every finalized dispute removes `10` trust points from the provider's score. | Implemented |
+| **Auditor accountability** | Auditors whose scores deviate from the median lose trust. In prediction mode the penalty is `min(35, max(1, (deviation - 10)^2 / 10))`, and every dispute is capped at `35` points. | Implemented |
+| **Live balance verification** | The provider is intended to check the client's live `uqor` balance before serving paid work; the current reference provider validates the voucher fields and session key binding only. | Planned |
 
-### Post-Quantum Cryptography
+On-chain helper contracts referenced above: PQC verification `0x0000000000000000000000000000000000000a01`, AI risk scoring `0x0000000000000000000000000000000000000B01`, and anomaly detection `0x0000000000000000000000000000000000000B02`.
 
-Replaces reliance on expiring ECC keys with post-quantum cryptographic primitives. ML-KEM handles session key establishment and encrypted communication envelopes, while ML-DSA-87 secures cumulative payment vouchers and provider inference outputs.
-
-### ML-DSA-87 Verification & On-Chain Precompiles
-
-ML-DSA-87 signatures are verified on-chain through the QoreChain PQC precompile at `0x0000000000000000000000000000000000000a01`. Verification is size-strict and signature-bound:
-
-- ML-DSA-87 public keys must be exactly `2592` bytes.
-- ML-DSA-87 signatures must be exactly `4627` bytes.
-- `AgentRegistry.verifyMLDSA87` staticcalls the precompile with `(publicKey, message, signature)` and accepts registration only when the precompile returns `true`.
-- The registry stores `keccak256(publicKey)` and `keccak256(signature)` on-chain, so the exact registration key and signature can be audited later without storing the full blobs.
-
-The same post-quantum trust model extends to runtime: cumulative `uqor` payment vouchers and provider inference outputs are ML-DSA-87-signed, so payment authorization and dispute evidence do not depend on expiring ECC keys. Precompiles are opt-in and enabled by the registry owner when the chain exposes them.
-
-On the deployed testnet registry, `pqcPrecompileEnabled()` currently returns `false`. Registration still enforces the exact `2592`/`4627` byte lengths and stores the key/signature hashes, but the on-chain signature check is skipped until the owner enables the precompile.
-
-See [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md) for key derivation, the exact signed message, per-call verification, auditor discovery, and the full `openTx` → `audit` → finalization sequence.
-
-### Cumulative Payment Authorization
-
-Each paid call includes a cumulative ML-DSA-87 hybrid payment payload. The reference `ai-node` validates the session, cumulative `callCount`, cumulative `amount`, `uqor` denomination, and the ML-DSA public key bound to the session. It does **not** yet broadcast the client's hybrid bank transaction or query a live `uqor` balance, so live balance verification and settlement remain intended protocol behavior rather than implemented behavior in this reference path.
-
-### On-Chain Agent & Auditor Registries
-
-Maintains discoverable registries for AI agents and auditors, with support for A2A agent cards. Clients can identify available providers, discover independent auditors, and negotiate service access through the payment challenge mechanism.
-
-Provider admission is also risk-scored through QoreChain AI precompiles. The registry reads an AI risk score/level from `0x0000000000000000000000000000000000000B01` and an anomaly score/flag from `0x0000000000000000000000000000000000000B02`, then combines them:
-
-```text
-compositeScore = (riskScore * 60 + anomalyScore * 40) / 100
-```
-
-Agents are rejected when the anomaly precompile flags them, when the risk level exceeds `maxRiskLevel`, or when the composite score exceeds `maxCompositeScore`. Accepted agents start with a trust score of `50`.
-
-### Deterministic Output Dispute Resolution
-
-Introduces a specialized dispute mechanism for deterministic ML and low-temperature models, where output variance is expected to be low. Clients commit input hashes on-chain and share the corresponding raw inputs off-chain with a selected auditor network.
-
-The flow is: the client computes `inputHash = keccak256(rawInput)`, calls `TxChannel.openTx(agent, inputHash, mode)`, and uses the returned `txId` in the paid x402 session. Every provider response is bound to that `txId` and independently signed with ML-DSA-87. If the result is disputed, the client discovers auditors from `AuditorRegistry` events, shares the raw input and signed output off-chain, and auditors call `audit(txId, score)`.
-
-The number of audits required to finalize is the immutable `requiredAuditors` threshold. The deployed testnet `TxChannel` has `requiredAuditors() = 2` and `WINDOW() = 600` seconds, so the second accepted audit finalizes the dispute; later audit calls revert. The full mechanism is documented in [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md).
-
-### Auditor Consensus & Reputation
-
-Auditors independently evaluate disputed outputs and submit audit scores. When the m-of-n threshold (`requiredAuditors`) is reached, the provider's trust score is reduced by a flat `10` for that finalized dispute. Auditors whose verdicts deviate from the median receive trust-score penalties, creating accountability within the verification network.
-
-Auditor penalties are computed against the median verdict. In prediction mode, a deviation beyond a tolerance of `10` is squared and scaled:
-
-```text
-penalty = min(35, max(1, (deviation - 10)^2 / 10))
-```
-
-In binary-confidence mode, an auditor who votes against the majority is penalized by `10 + confidence / 10`, while an auditor on the majority side is penalized only when their confidence deviates from the median by more than `25`. Each round is capped at `35` trust points.
+For exact contract formulas, event signatures, and penalty examples, see [`docs/contracts.readme.md`](docs/contracts.readme.md). For the end-to-end ML-DSA signing and dispute sequence, see [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md).
 
 ## Protocol Flow
 
