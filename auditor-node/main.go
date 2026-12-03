@@ -15,7 +15,7 @@ import (
 
 	"qore402/auditor-node/chain"
 	"qore402/common/config"
-	conn "qore402/common/chain"
+	conn "qore402/common/connection"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 )

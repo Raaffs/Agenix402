@@ -16,7 +16,7 @@ type RegisteredAuditor struct {
 	BaseModel  string
 }
 
-func (q *connClient) newAuditorRegistry(ctx context.Context, registryAddr common.Address) (*auditor.AuditorRegistry, *ethclient.Client, error) {
+func (q *ConnClient) newAuditorRegistry(ctx context.Context, registryAddr common.Address) (*auditor.AuditorRegistry, *ethclient.Client, error) {
 	ethClient, err := ethclient.DialContext(ctx, q.Cfg.EVM)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dial evm %s: %w", q.Cfg.EVM, err)
@@ -31,7 +31,7 @@ func (q *connClient) newAuditorRegistry(ctx context.Context, registryAddr common
 
 // FindRegisteredAuditors queries AuditorRegistered events from AuditorRegistry and
 // enriches each auditor with its latest on-chain trust score.
-func (q *connClient) FindRegisteredAuditors(
+func (q *ConnClient) FindRegisteredAuditors(
 	ctx context.Context,
 	registryAddr common.Address,
 	startBlock uint64,
@@ -74,7 +74,7 @@ func (q *connClient) FindRegisteredAuditors(
 }
 
 // GetLatestAuditorTrustScore calls getLatestAuditorTrustScore(auditor) on AuditorRegistry.
-func (q *connClient) GetLatestAuditorTrustScore(ctx context.Context, registryAddr, auditorAddr common.Address) (*big.Int, error) {
+func (q *ConnClient) GetLatestAuditorTrustScore(ctx context.Context, registryAddr, auditorAddr common.Address) (*big.Int, error) {
 	reg, ethClient, err := q.newAuditorRegistry(ctx, registryAddr)
 	if err != nil {
 		return nil, err

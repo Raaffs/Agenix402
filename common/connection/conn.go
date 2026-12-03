@@ -1,4 +1,4 @@
-package chain
+package connection
 
 import (
 	"context"
@@ -16,6 +16,7 @@ import (
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/client"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/messages"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/tx"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/query"
 )
 
 type Conn interface {
@@ -157,6 +158,18 @@ func GetAccountDetails(ctx context.Context, acc string, rest string) (uint64, ui
 
 	return accountNumber, sequence, nil
 }
+
+func (q *QoreConn)MLKEMRegistrationStatus(address string)(bool,error){
+	c:=query.NewRestClient(q.Cfg.REST,q.Http)
+	res,err:=c.GetKEMKey(address);if err!=nil{
+		return false, fmt.Errorf("error getting kem key status %w",err)
+	}
+	if res.Found{
+		return true,nil
+	}
+	return false, nil
+}
+
 
 type authAccountResponse struct {
 	Account struct {

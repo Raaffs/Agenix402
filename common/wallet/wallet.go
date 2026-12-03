@@ -6,7 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"log"
-	"qore402/common/chain"
+	"qore402/common/connection"
 
 	"cosmossdk.io/math"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -181,7 +181,7 @@ func (w *AgentWallet) SignHybridTxBase64(to string, amount string, seq uint64) (
 }
 
 func GetAccountDetails(ctx context.Context, addr string, url string) (uint64, uint64, error) {
-	accNo, seqNo, err := chain.GetAccountDetails(ctx, addr, url)
+	accNo, seqNo, err := connection.GetAccountDetails(ctx, addr, url)
 	if err != nil {
 		return 0, 0, err
 	}

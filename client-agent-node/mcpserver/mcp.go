@@ -10,8 +10,9 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"qore402/common/chain"
+	"qore402/common/connection"
 	"qore402/common/wallet"
+	"qore402/client-agent-node/chain"
 	"qore402/client-agent-node/internal/a2a"
 )
 
@@ -29,7 +30,7 @@ type ForwardToAuditorArgs struct {
 
 type Dependencies struct {
 	Wallet              *wallet.AgentWallet
-	Conn                *chain.QoreConn
+	Conn                *chain.ConnClient
 	HTTPClient          *http.Client
 	AgentRegistryAddr   string
 	AuditorRegistryAddr string
@@ -151,7 +152,7 @@ func New(deps Dependencies) *mcp.Server {
 		if rest == "" {
 			rest = deps.Conn.Config().REST
 		}
-		accNum, seq, err := chain.GetAccountDetails(ctx, args.Address, rest)
+		accNum, seq, err := connection.GetAccountDetails(ctx, args.Address, rest)
 		if err != nil {
 			return nil, AccountDetailsResult{}, err
 		}

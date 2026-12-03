@@ -6,7 +6,7 @@ import (
 	"math/big"
 
 	"qore402/common/contracts/txchannel"
-	"qore402/common/chain"
+	"qore402/common/connection"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -34,7 +34,7 @@ type Config struct {
 
 
 type ClientConn struct{
-	*chain.QoreConn
+	*connection.QoreConn
 }
 
 // TxAudits holds the auditors and scores recorded for a transaction.

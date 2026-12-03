@@ -8,7 +8,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
 	"qore402/common/contracts/agentregistry"
-	"qore402/common/chain"
+	"qore402/common/connection"
 )
 
 type RegisteredAgent struct {
@@ -19,11 +19,11 @@ type RegisteredAgent struct {
 	MldsaPubKeyHash [32]byte
 	MldsaSigHash    [32]byte
 }
-type connClient struct {
-	*chain.QoreConn
+type ConnClient struct {
+	*connection.QoreConn
 }
 
-func (q *connClient) newAgentRegistry(ctx context.Context, registryAddr common.Address) (*agentregistry.AgentRegistry, *ethclient.Client, error) {
+func (q *ConnClient) newAgentRegistry(ctx context.Context, registryAddr common.Address) (*agentregistry.AgentRegistry, *ethclient.Client, error) {
 	ethClient, err := ethclient.DialContext(ctx, q.Cfg.EVM)
 	if err != nil {
 		return nil, nil, fmt.Errorf("dial evm %s: %w", q.Cfg.EVM, err)
@@ -40,7 +40,7 @@ func (q *connClient) newAgentRegistry(ctx context.Context, registryAddr common.A
 // GetLatestAgentTrustScore calls getLatestAgentTrustScore(agent) on AgentRegistry.
 const maxBlockChunk uint64 = 1000
 
-func (q *connClient) FindRegisteredAgents(
+func (q *ConnClient) FindRegisteredAgents(
 	ctx context.Context,
 	registryAddr common.Address,
 	startBlock uint64,
@@ -121,7 +121,7 @@ func (q *connClient) FindRegisteredAgents(
 
 	return agents, nil
 }
-func (q *connClient) GetLatestAgentTrustScore(ctx context.Context, registryAddr, agentAddr common.Address) (*big.Int, error) {
+func (q *ConnClient) GetLatestAgentTrustScore(ctx context.Context, registryAddr, agentAddr common.Address) (*big.Int, error) {
 	reg, ethClient, err := q.newAgentRegistry(ctx, registryAddr)
 	if err != nil {
 		return nil, err

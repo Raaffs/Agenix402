@@ -356,12 +356,14 @@ type agentConfig struct {
 }
 
 func main() {
-	_ = loadDotEnvIfExists(".env")
-
+	log.Println("yoooo")
+	err := loadDotEnvIfExists("ai-node/.env")
+	if err!=nil{}
 	baseModel := envOrDefault("HF_MODEL", "")
-	mnemonic := envOrDefault("mnemonic", os.Getenv("QORE_MNEMONIC"))
+	mnemonic := envOrDefault("QORE_MNEMONIC","")
+	log.Println("mn: ",mnemonic)
 	payTo := envOrDefault("PAY_TO_ADDRESS", "")
-
+	log.Println("yoooo")
 	configs := []agentConfig{
 		{
 			addr:     ":4021",
@@ -393,6 +395,7 @@ func main() {
 	}
 
 	errCh := make(chan error, len(configs))
+	log.Println("yoooo")
 
 	for _, cfg := range configs {
 		go func(c agentConfig) {
