@@ -644,14 +644,8 @@ The contract path above is implemented. The off-chain and deployment wiring is p
 
 ### Not fully wired in the current reference path
 
-- **`open_tx` is not an MCP tool.** `QoreConn.OpenTx` exists, but `mcpserver/mcp.go` does not register it and `orchestrator.py` does not call it. To run the on-chain dispute flow through the orchestrator, add an `open_tx` tool or call the helper directly before `run_x402_session`.
-- **The `txId` must be passed manually** to `run_x402_session` as `tx_id`. The orchestrator default prompt does not do this.
 - **Auditor URLs are local configuration.** On-chain events return auditor addresses, not HTTP endpoints. The orchestrator loads them from `AUDITORS_JSON_PATH` (default `auditors.json`) or needs explicit URLs to forward a reply; the repository does not ship an `auditors.json`.
-- **Client → auditor request shape differs from current `auditor-node`.** The client posts a flat `account` + `ServerReply` body; `auditor-node` expects `{ "signedOutput": { ... } }`. The client model also uses the `txId` JSON tag while `auditor-node` uses `txid`. These need aligning before the forward path is wire-compatible.
 - **Auditor evaluation is a placeholder.** `auditor-node` currently compares against `dummyEval() = {confidence: 90, bool: true}` and submits that confidence as the audit score.
-- **The default per-auditor mnemonic is shared.** If `AUDITOR_1_MNEMONIC`, `AUDITOR_2_MNEMONIC`, and `AUDITOR_3_MNEMONIC` are not set, all three auditor processes derive the same account index `0` and therefore the same on-chain auditor address. Configure distinct mnemonics for independent auditors.
-- **Payment settlement is not performed by `ai-node`.** The provider validates the payment header and key binding, but does not broadcast the client's hybrid bank transaction or query live `uqor` balance in the current code.
-- **ML-DSA precompile verification is disabled on the deployed testnet registry.** `AgentRegistry(0xc04...).pqcPrecompileEnabled()` is `false`, so registration currently enforces the `2592`/`4627` byte lengths but skips the actual signature check until the owner enables it.
 
 ### Deployment wiring note
 

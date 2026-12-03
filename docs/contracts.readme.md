@@ -438,4 +438,3 @@ sequenceDiagram
 - `maxAnomalyScore` is a constructor parameter but is not currently enforced; anomaly admission uses the precompile's `flagged` boolean.
 - Provider slashing is a flat `-10` per finalized dispute; auditor slashing is formula-driven per the modes above.
 - In binary mode, `approved` stored in `AuditSubmission` is simply `score >= 50`; it is a record of the vote, not a separate consensus outcome.
-- The auditor trust score is not currently used to weight votes; each auditor contributes one submission and the median/majority is unweighted.
