@@ -24,9 +24,7 @@ import (
 
 const (
 	defaultTTL     = 15 * time.Minute
-	payToAddress   = "qor1recipientaddress..."
 	paymentDenom   = "uqor"
-	defaultHFModel = "microsoft/resnet-50"
 )
 
 func expectedAmount(callIndex, basePay int64) string {
@@ -85,9 +83,6 @@ func NewSessionServer(payTo, hfToken, hfModel string, basePay int64, ttl time.Du
 	}
 	if basePay <= 0 {
 		basePay = 1_000_000
-	}
-	if hfModel == "" {
-		hfModel = defaultHFModel
 	}
 
 	acc, err := accounts.DeriveNativeAccount(mnemomic, uint32(index))
@@ -363,9 +358,9 @@ type agentConfig struct {
 func main() {
 	_ = loadDotEnvIfExists(".env")
 
-	baseModel := envOrDefault("HF_MODEL", defaultHFModel)
+	baseModel := envOrDefault("HF_MODEL", "")
 	mnemonic := envOrDefault("mnemonic", os.Getenv("QORE_MNEMONIC"))
-	payTo := envOrDefault("PAY_TO_ADDRESS", payToAddress)
+	payTo := envOrDefault("PAY_TO_ADDRESS", "")
 
 	configs := []agentConfig{
 		{

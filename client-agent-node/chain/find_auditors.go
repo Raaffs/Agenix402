@@ -7,7 +7,7 @@ import (
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/ethclient"
-	auditor "qore402/chain/auditorregistry"
+	auditor "qore402/common/contracts/auditorregistry"
 )
 
 type RegisteredAuditor struct {
@@ -16,10 +16,10 @@ type RegisteredAuditor struct {
 	BaseModel  string
 }
 
-func (q *QoreConn) newAuditorRegistry(ctx context.Context, registryAddr common.Address) (*auditor.AuditorRegistry, *ethclient.Client, error) {
-	ethClient, err := ethclient.DialContext(ctx, q.cfg.EVM)
+func (q *connClient) newAuditorRegistry(ctx context.Context, registryAddr common.Address) (*auditor.AuditorRegistry, *ethclient.Client, error) {
+	ethClient, err := ethclient.DialContext(ctx, q.Cfg.EVM)
 	if err != nil {
-		return nil, nil, fmt.Errorf("dial evm %s: %w", q.cfg.EVM, err)
+		return nil, nil, fmt.Errorf("dial evm %s: %w", q.Cfg.EVM, err)
 	}
 	reg, err := auditor.NewAuditorRegistry(registryAddr, ethClient)
 	if err != nil {
@@ -31,7 +31,7 @@ func (q *QoreConn) newAuditorRegistry(ctx context.Context, registryAddr common.A
 
 // FindRegisteredAuditors queries AuditorRegistered events from AuditorRegistry and
 // enriches each auditor with its latest on-chain trust score.
-func (q *QoreConn) FindRegisteredAuditors(
+func (q *connClient) FindRegisteredAuditors(
 	ctx context.Context,
 	registryAddr common.Address,
 	startBlock uint64,
@@ -74,7 +74,7 @@ func (q *QoreConn) FindRegisteredAuditors(
 }
 
 // GetLatestAuditorTrustScore calls getLatestAuditorTrustScore(auditor) on AuditorRegistry.
-func (q *QoreConn) GetLatestAuditorTrustScore(ctx context.Context, registryAddr, auditorAddr common.Address) (*big.Int, error) {
+func (q *connClient) GetLatestAuditorTrustScore(ctx context.Context, registryAddr, auditorAddr common.Address) (*big.Int, error) {
 	reg, ethClient, err := q.newAuditorRegistry(ctx, registryAddr)
 	if err != nil {
 		return nil, err

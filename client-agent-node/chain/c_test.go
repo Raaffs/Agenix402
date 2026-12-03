@@ -3,6 +3,7 @@ package chain
 import (
 	"encoding/hex"
 	"fmt"
+	"qore402/common/chain"
 	"testing"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -33,7 +34,7 @@ func TestOpenEVMWindow(t *testing.T) {
 	fmt.Println(evm.Address, hex.EncodeToString(evm.PrivateKey))
 
 	// 1. Fetch live AccountNumber and Sequence from testnet REST
-	accNum, seq, err := GetAccountDetails(t.Context(), acc.Address, net.Endpoints.REST)
+	accNum, seq, err := chain.GetAccountDetails(t.Context(), acc.Address, net.Endpoints.REST)
 	if err != nil {
 		t.Fatalf("failed to fetch account details: %v", err)
 	}

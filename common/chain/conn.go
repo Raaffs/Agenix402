@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"time"
 
-	"qore402/config"
+	"qore402/common/config"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/accounts"
@@ -25,45 +25,45 @@ type Conn interface {
 }
 
 type QoreConn struct {
-	cfg  config.Config
-	sdk  *client.Client
-	http *http.Client
+	Cfg  config.Config
+	Sdk  *client.Client
+	Http *http.Client
 }
 
-func Dial(cfg config.Config) (Conn, error) {
+func Dial(Cfg config.Config) (Conn, error) {
 	c, err := client.CreateClient(client.Options{
-		Network: cfg.Target,
+		Network: Cfg.Target,
 		Endpoints: client.EndpointOverrides{
-			REST:  cfg.REST,
-			RPC:   cfg.RPC,
-			EVMWS: cfg.EVMWS,
+			REST:  Cfg.REST,
+			RPC:   Cfg.RPC,
+			EVMWS: Cfg.EVMWS,
 		},
 	})
 	if err != nil {
-		return nil, fmt.Errorf("dial %s: %w", cfg.Target, err)
+		return nil, fmt.Errorf("dial %s: %w", Cfg.Target, err)
 	}
 
 	return &QoreConn{
-		cfg:  cfg,
-		sdk:  c,
-		http: &http.Client{Timeout: 5 * time.Second},
+		Cfg:  Cfg,
+		Sdk:  c,
+		Http: &http.Client{Timeout: 5 * time.Second},
 	}, nil
 }
 
 func (q *QoreConn) Config() config.Config {
-	return q.cfg
+	return q.Cfg
 }
 
 func (q *QoreConn) ChainID() string {
-	return q.sdk.Network.ChainID
+	return q.Sdk.Network.ChainID
 }
 
 func (q *QoreConn) Ping(ctx context.Context) error {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, q.cfg.RPC+"/status", nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, q.Cfg.RPC+"/status", nil)
 	if err != nil {
 		return err
 	}
-	resp, err := q.http.Do(req)
+	resp, err := q.Http.Do(req)
 	if err != nil {
 		return err
 	}
@@ -83,11 +83,11 @@ func (q *QoreConn) OpenEVMWindow(
 	maxValueUQOR string,
 	hybridParams tx.BroadcastHybridParams,
 ) ([]byte, error) {
-	acc, err := accounts.DeriveNativeAccount(q.cfg.Mnemonic, 0)
+	acc, err := accounts.DeriveNativeAccount(q.Cfg.Mnemonic, 0)
 	if err != nil {
 		return nil, fmt.Errorf("failed to derive native account %w", err)
 	}
-	pqcKey, err := authenticator.DerivePQCCanonical(acc.Address, q.cfg.Mnemonic)
+	pqcKey, err := authenticator.DerivePQCCanonical(acc.Address, q.Cfg.Mnemonic)
 	if err != nil {
 		return nil, fmt.Errorf("failed to derive pqc key pair %w", err)
 	}
@@ -96,7 +96,7 @@ func (q *QoreConn) OpenEVMWindow(
 		return nil, fmt.Errorf("invalid open evm window params: %w", err)
 	}
 
-	accountNumber, sequenceNumber, err := GetAccountDetails(ctx, acc.Address, q.cfg.REST)
+	accountNumber, sequenceNumber, err := GetAccountDetails(ctx, acc.Address, q.Cfg.REST)
 	if err != nil {
 		return nil, fmt.Errorf("failed to fetch account: %v", err)
 	}
@@ -119,7 +119,6 @@ func (q *QoreConn) OpenEVMWindow(
 	}
 	return payload, nil
 }
-
 
 func GetAccountDetails(ctx context.Context, acc string, rest string) (uint64, uint64, error) {
 	url := fmt.Sprintf("%s/cosmos/auth/v1beta1/accounts/%s", rest, acc)

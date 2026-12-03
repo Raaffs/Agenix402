@@ -10,9 +10,8 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"qore402/common/wallet"
 	"strconv"
-
-	"qore402/crypto/sign"
 
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 )
@@ -37,7 +36,7 @@ func nextUQORAmount(callIndex int64, baseAmount int64) string {
 
 type SessionClient struct {
 	HTTP           *http.Client
-	Wallet         *sign.AgentWallet
+	Wallet         *wallet.AgentWallet
 	Endpoint       string
 	PayTo          string
 	SessionID      string
@@ -48,7 +47,7 @@ type SessionClient struct {
 	TxID           string
 }
 
-func NewSessionClient(httpClient *http.Client, wallet *sign.AgentWallet, endpoint, payTo string, txid string) *SessionClient {
+func NewSessionClient(httpClient *http.Client, wallet *wallet.AgentWallet, endpoint, payTo string, txid string) *SessionClient {
 	if httpClient == nil {
 		httpClient = &http.Client{}
 	}
@@ -71,7 +70,7 @@ func (c *SessionClient) ResetSession() {
 
 func (c *SessionClient) ensureFrozenSequence(ctx context.Context) (uint64, error) {
 	if c.SessionID == "" || !c.SeqInitialized {
-		_, seqNo, err := sign.GetAccountDetails(ctx, c.Wallet.Address(), c.Wallet.REST)
+		_, seqNo, err := wallet.GetAccountDetails(ctx, c.Wallet.Address(), c.Wallet.REST)
 		if err != nil {
 			return 0, fmt.Errorf("fetch account sequence: %w", err)
 		}

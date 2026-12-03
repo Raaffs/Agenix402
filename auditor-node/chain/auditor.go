@@ -5,7 +5,8 @@ import (
 	"fmt"
 	"math/big"
 
-	"auditornode/chain/txchannel"
+	"qore402/common/contracts/txchannel"
+	"qore402/common/chain"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -22,16 +23,30 @@ type AuditResult struct {
 	Receipt *types.Receipt
 }
 
+type Config struct {
+	Target   string // "localnet" or "testnet"
+	REST     string
+	RPC      string
+	EVM      string
+	EVMWS    string
+	Mnemonic string
+}
+
+
+type ClientConn struct{
+	*chain.QoreConn
+}
+
 // TxAudits holds the auditors and scores recorded for a transaction.
 type TxAudits struct {
 	Auditors []common.Address
 	Scores   []*big.Int
 }
 
-func (q *QoreConn) newTxChannel(ctx context.Context, txChannelAddr common.Address) (*txchannel.TxChannel, *ethclient.Client, error) {
-	ethClient, err := ethclient.DialContext(ctx, q.cfg.EVM)
+func (q *ClientConn) newTxChannel(ctx context.Context, txChannelAddr common.Address) (*txchannel.TxChannel, *ethclient.Client, error) {
+	ethClient, err := ethclient.DialContext(ctx, q.Cfg.EVM)
 	if err != nil {
-		return nil, nil, fmt.Errorf("dial evm %s: %w", q.cfg.EVM, err)
+		return nil, nil, fmt.Errorf("dial evm %s: %w", q.Cfg.EVM, err)
 	}
 	ch, err := txchannel.NewTxChannel(txChannelAddr, ethClient)
 	if err != nil {
@@ -43,21 +58,21 @@ func (q *QoreConn) newTxChannel(ctx context.Context, txChannelAddr common.Addres
 
 // Audit opens an EVM window using the mnemonic's native + ML-DSA keys, derives the
 // EVM key from the mnemonic, and calls audit(txId, score) on TxChannel.
-func (q *QoreConn) Audit(
+func (q *ClientConn) Audit(
 	ctx context.Context,
 	txChannelAddr common.Address,
 	txID [32]byte,
 	score *big.Int,
 ) (*AuditResult, error) {
-	if q.cfg.Mnemonic == "" {
+	if q.Cfg.Mnemonic == "" {
 		return nil, fmt.Errorf("QORE_MNEMONIC is required")
 	}
 
-	acc, err := accounts.DeriveNativeAccount(q.cfg.Mnemonic, 0)
+	acc, err := accounts.DeriveNativeAccount(q.Cfg.Mnemonic, 0)
 	if err != nil {
 		return nil, fmt.Errorf("derive native account: %w", err)
 	}
-	evmAcc, err := accounts.DeriveEVMAccount(q.cfg.Mnemonic, 0)
+	evmAcc, err := accounts.DeriveEVMAccount(q.Cfg.Mnemonic, 0)
 	if err != nil {
 		return nil, fmt.Errorf("derive evm account: %w", err)
 	}
@@ -104,7 +119,7 @@ func (q *QoreConn) Audit(
 }
 
 // GetTxAudits calls getTxAudits(txId) on TxChannel and returns the recorded auditors and scores.
-func (q *QoreConn) GetTxAudits(
+func (q *ClientConn) GetTxAudits(
 	ctx context.Context,
 	txChannelAddr common.Address,
 	txID [32]byte,

@@ -9,7 +9,7 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/ethereum/go-ethereum/ethclient"
-	"qore402/chain/txchannel"
+	"qore402/common/contracts/txchannel"
 )
 
 type OpenTxResult struct {
@@ -18,10 +18,10 @@ type OpenTxResult struct {
 	Receipt *types.Receipt
 }
 
-func (q *QoreConn) newTxChannel(ctx context.Context, txChannelAddr common.Address) (*txchannel.TxChannel, *ethclient.Client, error) {
-	ethClient, err := ethclient.DialContext(ctx, q.cfg.EVM)
+func (q *connClient) newTxChannel(ctx context.Context, txChannelAddr common.Address) (*txchannel.TxChannel, *ethclient.Client, error) {
+	ethClient, err := ethclient.DialContext(ctx, q.Cfg.EVM)
 	if err != nil {
-		return nil, nil, fmt.Errorf("dial evm %s: %w", q.cfg.EVM, err)
+		return nil, nil, fmt.Errorf("dial evm %s: %w", q.Cfg.EVM, err)
 	}
 	ch, err := txchannel.NewTxChannel(txChannelAddr, ethClient)
 	if err != nil {
@@ -33,7 +33,7 @@ func (q *QoreConn) newTxChannel(ctx context.Context, txChannelAddr common.Addres
 
 // OpenTx calls openTx(agent, inputHash, mode) on TxChannel, waits for mining,
 // and returns the transaction hash, emitted txId, and receipt.
-func (q *QoreConn) OpenTx(
+func (q *connClient) OpenTx(
 	ctx context.Context,
 	txChannelAddr common.Address,
 	privateKey *ecdsa.PrivateKey,

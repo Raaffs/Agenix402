@@ -3,8 +3,8 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/hex"
 	"encoding/json"
+	"encoding/hex"
 	"fmt"
 	"log"
 	"math/big"
@@ -13,8 +13,9 @@ import (
 	"strings"
 	"time"
 
-	"auditornode/chain"
-
+	"qore402/auditor-node/chain"
+	"qore402/common/config"
+	conn "qore402/common/chain"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 )
@@ -191,7 +192,7 @@ type auditorConfig struct {
 	index        uint32
 }
 
-func startAuditor(baseChainCfg chain.Config, ac auditorConfig) error {
+func startAuditor(baseChainCfg config.Config, ac auditorConfig) error {
 	chainCfg := baseChainCfg
 	if ac.target != "" {
 		chainCfg.Target = ac.target
@@ -201,10 +202,10 @@ func startAuditor(baseChainCfg chain.Config, ac auditorConfig) error {
 	}
 
 	var auditChain AuditChain
-	if conn, err := chain.Dial(chainCfg); err != nil {
+	if c, err := conn.Dial(chainCfg); err != nil {
 		log.Printf("[%s] warning: failed to dial QoreChain (%v)", ac.addr, err)
-	} else if qc, ok := conn.(*chain.QoreConn); ok {
-		auditChain = qc
+	} else if qc, ok := c.(*conn.QoreConn); ok {
+		auditChain = &chain.ClientConn{QoreConn: qc}
 	}
 
 	txChannelAddr := devTxChannelAddr
@@ -235,7 +236,7 @@ func startAuditor(baseChainCfg chain.Config, ac auditorConfig) error {
 func main() {
 	_ = loadDotEnvIfExists(".env")
 
-	baseChainCfg := chain.Config{
+	baseChainCfg := config.Config{
 		Target:   envOrDefault("QORE_TARGET", "localnet"),
 		REST:     envOrDefault("QORE_REST_URL", "http://localhost:1317"),
 		RPC:      envOrDefault("QORE_RPC_URL", "http://localhost:26657"),

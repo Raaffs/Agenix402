@@ -10,9 +10,9 @@ import (
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"qore402/chain"
-	"qore402/crypto/sign"
-	"qore402/internal/a2a"
+	"qore402/common/chain"
+	"qore402/common/wallet"
+	"qore402/client-agent-node/internal/a2a"
 )
 
 type FindAuditorsArgs struct {
@@ -28,7 +28,7 @@ type ForwardToAuditorArgs struct {
 }
 
 type Dependencies struct {
-	Wallet              *sign.AgentWallet
+	Wallet              *wallet.AgentWallet
 	Conn                *chain.QoreConn
 	HTTPClient          *http.Client
 	AgentRegistryAddr   string

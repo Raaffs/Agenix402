@@ -11,7 +11,7 @@ import (
 	"sync"
 	"testing"
 
-	"qore402/crypto/sign"
+	"qore402/common/wallet"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/accounts"
@@ -29,7 +29,7 @@ func TestSessionClient_SketchyCNN(t *testing.T) {
 	}))
 	defer restSrv.Close()
 
-	wallet, err := sign.NewAgentWallet(sign.Config{
+	wallet, err := wallet.NewAgentWallet(wallet.Config{
 		Mnemonic: testMnemonic,
 		ChainID:  "qorechain-1",
 		RestURL:  restSrv.URL,
@@ -58,7 +58,7 @@ func TestRunSessionCollectsReplies(t *testing.T) {
 	}))
 	defer restSrv.Close()
 
-	wallet, err := sign.NewAgentWallet(sign.Config{
+	wallet, err := wallet.NewAgentWallet(wallet.Config{
 		Mnemonic: testMnemonic,
 		ChainID:  "qorechain-1",
 		RestURL:  restSrv.URL,

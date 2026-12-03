@@ -12,7 +12,7 @@ import (
 	"sync"
 	"testing"
 
-	"auditornode/chain"
+	"qore402/auditor-node/chain"
 
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"

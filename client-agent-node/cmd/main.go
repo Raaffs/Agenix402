@@ -9,10 +9,10 @@ import (
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"qore402/chain"
-	"qore402/config"
-	"qore402/crypto/sign"
-	"qore402/mcpserver"
+	"qore402/common/chain"
+	"qore402/common/config"
+	"qore402/common/wallet"
+	"qore402/client-agent-node/mcpserver"
 )
 
 func main() {
@@ -40,11 +40,12 @@ func main() {
 		os.Exit(1)
 	}
 
-	wallet, err := sign.NewAgentWallet(sign.Config{
+	wallet, err := wallet.NewAgentWallet(wallet.Config{
 		Mnemonic: cfg.Mnemonic,
 		ChainID:  connInterface.ChainID(),
 		RestURL:  connInterface.Config().REST,
 	})
+
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "init wallet: %v\n", err)
 		os.Exit(1)

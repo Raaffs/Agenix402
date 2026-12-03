@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"math/big"
 
-	"auditornode/chain/agentregistry"
+	"qore402/common/contracts/agentregistry"
 
 	"github.com/ethereum/go-ethereum/accounts/abi/bind"
 	"github.com/ethereum/go-ethereum/common"
@@ -25,10 +25,10 @@ type AgentRegistration struct {
 	MldsaSigHash    [32]byte
 }
 
-func (q *QoreConn) newAgentRegistry(ctx context.Context, registryAddr common.Address) (*agentregistry.AgentRegistry, *ethclient.Client, error) {
-	ethClient, err := ethclient.DialContext(ctx, q.cfg.EVM)
+func (q *ClientConn) newAgentRegistry(ctx context.Context, registryAddr common.Address) (*agentregistry.AgentRegistry, *ethclient.Client, error) {
+	ethClient, err := ethclient.DialContext(ctx, q.Cfg.EVM)
 	if err != nil {
-		return nil, nil, fmt.Errorf("dial evm %s: %w", q.cfg.EVM, err)
+		return nil, nil, fmt.Errorf("dial evm %s: %w", q.Cfg.EVM, err)
 	}
 	reg, err := agentregistry.NewAgentRegistry(registryAddr, ethClient)
 	if err != nil {
@@ -39,7 +39,7 @@ func (q *QoreConn) newAgentRegistry(ctx context.Context, registryAddr common.Add
 }
 
 // GetAgentRegistration reads the agent record from the AgentRegistry.agents mapping.
-func (q *QoreConn) GetAgentRegistration(
+func (q *ClientConn) GetAgentRegistration(
 	ctx context.Context,
 	registryAddr common.Address,
 	agentAddr common.Address,

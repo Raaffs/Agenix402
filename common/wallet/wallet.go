@@ -1,17 +1,19 @@
-package sign
+package wallet
 
 import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
-	"qore402/chain"
+	"log"
+	"qore402/common/chain"
 
 	"cosmossdk.io/math"
 	sdk "github.com/cosmos/cosmos-sdk/types"
 	banktypes "github.com/cosmos/cosmos-sdk/x/bank/types"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/accounts"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/authenticator"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/messages"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/signbytes"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/tx"
@@ -32,20 +34,12 @@ type AgentWallet struct {
 	account          accounts.Secp256k1Account
 	pqcKey           pqc.Keypair
 	signBytesVersion signbytes.Version
+	kemPubKey		 []byte				
 	feeDenom         string
 	defaultFeeAmount string
 	defaultGasLimit  string
 	AccountNumber    uint64
 	REST             string
-}
-
-type SignTxParams struct {
-	Messages      []sdk.Msg
-	AccountNumber uint64
-	Sequence      uint64
-	Memo          string
-	FeeAmount     string
-	GasLimit      string
 }
 
 func NewAgentWallet(cfg Config) (*AgentWallet, error) {
@@ -167,6 +161,15 @@ func (w *AgentWallet) BuildOfflineHybridTx(
 
 	return payload, nil
 
+}
+
+func(w *AgentWallet)RegisterMLKEM()error{
+	msg,err:=messages.NewRegisterKEMKey(w.account.Address,w.kemPubKey);
+	if err!=nil{
+		return fmt.Errorf("failed to register kem public key :%w",err)
+	}
+	log.Println("ml kem registration message: %w",msg)
+	return nil 
 }
 
 func (w *AgentWallet) SignHybridTxBase64(to string, amount string, seq uint64) (string, error) {

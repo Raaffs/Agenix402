@@ -15,7 +15,7 @@ func TestAgentCardHandler(t *testing.T) {
 	if err!=nil{
 		t.Fatal(err)
 	}
-	srv, err := NewSessionServer(payToAddress, "", "", 1_000_000, 5*time.Minute,m,0)
+	srv, err := NewSessionServer("", "", "", 1_000_000, 5*time.Minute,m,0)
 	if err != nil {
 		t.Fatalf("NewSessionServer: %v", err)
 	}
