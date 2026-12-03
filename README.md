@@ -138,7 +138,6 @@ All three contracts are deployed on QoreChain testnet **Diana** (EVM chain ID `9
 
 These values are defined in [`web/src/config/contracts.ts`](web/src/config/contracts.ts) and mirrored into the node `.env` files.
 
-> **Deployment caveat:** the deployed `TxChannel` has `agentSlash = 0x6198Bc2a66bDeEbaD19a57Bc3D3F6E97352d0ece`, not the `AgentRegistry` at `0xc04...` used by the app and nodes. Provider trust slashing therefore currently affects a different registry than the one clients read for discovery. See the deployment wiring note in [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md#deployment-wiring-note).
 
 See [`docs/contracts.readme.md`](docs/contracts.readme.md) for the full contract reference (ML-DSA-87 precompile verification, AI risk/anomaly scoring, provider trust slashing, auditor median/confidence formulas, and the `TxChannel` dispute lifecycle) and [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md) for the end-to-end signing and dispute sequence.
 
