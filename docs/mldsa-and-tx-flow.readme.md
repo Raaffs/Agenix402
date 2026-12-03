@@ -651,7 +651,6 @@ The contract path above is implemented. The off-chain and deployment wiring is p
 - **Auditor evaluation is a placeholder.** `auditor-node` currently compares against `dummyEval() = {confidence: 90, bool: true}` and submits that confidence as the audit score.
 - **The default per-auditor mnemonic is shared.** If `AUDITOR_1_MNEMONIC`, `AUDITOR_2_MNEMONIC`, and `AUDITOR_3_MNEMONIC` are not set, all three auditor processes derive the same account index `0` and therefore the same on-chain auditor address. Configure distinct mnemonics for independent auditors.
 - **Payment settlement is not performed by `ai-node`.** The provider validates the payment header and key binding, but does not broadcast the client's hybrid bank transaction or query live `uqor` balance in the current code.
-- **ML-DSA precompile verification is disabled on the deployed testnet registry.** `AgentRegistry(0xc04...).pqcPrecompileEnabled()` is `false`, so registration currently enforces the `2592`/`4627` byte lengths but skips the actual signature check until the owner enables it.
 
 ### Deployment wiring note
 
