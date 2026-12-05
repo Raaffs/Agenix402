@@ -159,16 +159,14 @@ func GetAccountDetails(ctx context.Context, acc string, rest string) (uint64, ui
 	return accountNumber, sequence, nil
 }
 
-func (q *QoreConn)MLKEMRegistrationStatus(address string)(bool,error){
+func (q *QoreConn)MLKEMRegistrationInfo(address string)(*query.KEMKeyResult,error){
 	c:=query.NewRestClient(q.Cfg.REST,q.Http)
 	res,err:=c.GetKEMKey(address);if err!=nil{
-		return false, fmt.Errorf("error getting kem key status %w",err)
+		return nil, fmt.Errorf("error getting kem key status %w",err)
 	}
-	if res.Found{
-		return true,nil
-	}
-	return false, nil
+	return res,nil
 }
+
 
 
 type authAccountResponse struct {
