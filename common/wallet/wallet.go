@@ -163,7 +163,7 @@ func (w *AgentWallet) BuildOfflineHybridTx(
 
 }
 
-func(w *AgentWallet)RegisterMLKEM()error{
+func(w *AgentWallet)RegisterMLKEM()(error){
 	msg,err:=messages.NewRegisterKEMKey(w.account.Address,w.kemPubKey);
 	if err!=nil{
 		return fmt.Errorf("failed to register kem public key :%w",err)

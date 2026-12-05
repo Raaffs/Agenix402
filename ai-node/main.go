@@ -51,6 +51,7 @@ type SessionState struct {
 	ExpiresAt   time.Time
 }
 
+
 type SignedOutput struct {
 	SessionID    string `json:"sessionId"`
 	TxID         string `json:"txId"`

@@ -4,16 +4,16 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	// "math/big"
 	"net/http"
 	"time"
 
-	"github.com/ethereum/go-ethereum/common"
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"qore402/common/connection"
-	"qore402/common/wallet"
 	"qore402/client-agent-node/chain"
 	"qore402/client-agent-node/internal/a2a"
+	"qore402/common/connection"
+	"qore402/common/wallet"
+
+	"github.com/ethereum/go-ethereum/common"
+	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
 type FindAuditorsArgs struct {
@@ -63,6 +63,11 @@ type SignHybridTxArgs struct {
 	Amount   string `json:"amount" jsonschema:"Payment amount in base units"`
 	Sequence uint64 `json:"sequence" jsonschema:"Account sequence nonce"`
 }
+
+type MLKemRegistrationStatusArgs struct{
+	Address string `json:""address"`
+}
+
 
 type SignHybridTxResult struct {
 	SignedPayload []byte `json:"signed_payload"`
@@ -175,6 +180,37 @@ func New(deps Dependencies) *mcp.Server {
 		out := SignHybridTxResult{SignedPayload: raw}
 		res, err := toJSONResult(out)
 		return res, out, err
+	})
+
+	mcp.AddTool(srv,&mcp.Tool{
+		Name: "check_register_ml_kem_key_status",
+		Description: "checks registration of ml kem key on chain",
+	},func(_ context.Context, _ *mcp.CallToolRequest, args MLKemRegistrationStatusArgs) (*mcp.CallToolResult, struct{bool `json:"found"`} , error) {
+		if deps.Wallet==nil{
+			return nil, struct{bool `json:"found"`}{false}, fmt.Errorf("agent wallet is nil")
+		}
+		found,err:=deps.Conn.MLKEMRegistrationStatus(args.Address);if err!=nil{
+			return nil,struct{bool `json:"found"`}{false},fmt.Errorf("failed to check ml kem registration status : %w",err)
+		}
+		res,err:=toJSONResult(struct{bool `json:"found"`}{found}) 
+		return res,struct{bool `json:"found"`}{found},err 
+	})
+
+	mcp.AddTool(srv,&mcp.Tool{
+		Name: "register_ml_kem_key",
+		Description: "Registers an ML KEM key on chain",
+		//input arg isn't required for this
+	},func(_ context.Context, _ *mcp.CallToolRequest,arg any) (*mcp.CallToolResult,any,error) {
+		if deps.Wallet==nil{
+			return nil,"",fmt.Errorf("agent wallet is nil")
+		}
+		if err:=deps.Wallet.RegisterMLKEM();err!=nil{
+			return nil,"",fmt.Errorf("failed to register ml_kem_key %w",err)
+		}
+		res,err:=toJSONResult(struct{string `json:"result"`}{"ml kem key registered successfully"});if err!=nil{
+			return nil,"",fmt.Errorf("failed to register ml_kem_key %w",err)
+		}
+		return res,struct{string `json:"result"`}{"ml kem key registered successfully"},nil
 	})
 
 	mcp.AddTool(srv, &mcp.Tool{
