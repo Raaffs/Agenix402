@@ -44,4 +44,13 @@ export const AUDITOR_REGISTRY_ABI = [
   'function getTrustScore(address auditor) external view returns (uint256)',
   'function auditors(address) external view returns (uint256 trustScore, bool active, string baseModel)',
   'event AuditorRegistered(address indexed auditor, uint256 trustScore, string baseModel)',
+  'event TxChannelUpdated(address indexed newTxChannel)',
+] as const;
+
+export const TX_CHANNEL_ABI = [
+  'function getTxSummary(bytes32 txId) external view returns (address from, address agent, bytes32 inputHash, uint8 mode, uint64 expiresAt, bool finalized, uint256 auditCount)',
+  'function getTxAudits(bytes32 txId) external view returns (address[] auditorsList, uint256[] scoresList)',
+  'event TxOpened(bytes32 indexed txId, address indexed from, address indexed agent, bytes32 inputHash, uint8 mode, uint64 expiresAt)',
+  'event AuditRecorded(bytes32 indexed txId, address indexed auditor, uint256 score, uint256 count)',
+  'event TxFinalized(bytes32 indexed txId, address indexed agent, uint8 mode)',
 ] as const;

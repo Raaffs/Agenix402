@@ -3,6 +3,7 @@ import { TopBar, type PageKey } from './components/TopBar';
 import { AgentPage } from './pages/AgentPage';
 import { AuditorPage } from './pages/AuditorPage';
 import { RecentTxPage } from './pages/RecentTxPage';
+import { TxChannelPage } from './pages/TxChannelPage';
 import { connectQorexWallet } from './utils/qorexWallet';
 import './App.css';
 
@@ -36,6 +37,7 @@ export function App() {
 
       <main className="page-container">
         {activePage === 'recent' && <RecentTxPage />}
+        {activePage === 'txchannel' && <TxChannelPage walletAddress={walletAddress} />}
         {activePage === 'auditor' && <AuditorPage />}
         {activePage === 'agent' && (
           <AgentPage
