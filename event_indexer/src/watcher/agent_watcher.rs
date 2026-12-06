@@ -1,9 +1,9 @@
-use std::{ops::Add, time::Duration};
+use std::{ time::Duration};
 
 use alloy::{
-    primitives::{Address, address}, 
+    primitives::{Address}, 
     providers::{Provider}, 
-    rpc::types::{Filter, trace::filter}, 
+    rpc::types::{Filter}, 
     sol, sol_types::SolEvent
 };
 
