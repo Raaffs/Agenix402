@@ -8,6 +8,13 @@ interface PageMeta {
 }
 
 const PAGE_META: Record<PageKey, PageMeta> = {
+  home: {
+    index: '00',
+    eyebrow: 'Qore402 protocol',
+    title: 'Pay-per-use AI, settled on-chain',
+    description:
+      'Discover agents, authorize metered access with post-quantum signatures, and resolve disputes through on-chain auditor consensus.',
+  },
   recent: {
     index: '01',
     eyebrow: 'Network overview',

@@ -82,26 +82,30 @@ export const lightTheme = createTheme({
           borderRadius: 999,
           paddingInline: 18,
           paddingBlock: 8,
-          minHeight: 36,
+          minHeight: 38,
           boxShadow: 'none',
           fontSize: '0.82rem',
+          transition: 'background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease',
           '&:hover': {
             boxShadow: 'none',
           },
         },
         contained: {
-          background: '#533AFD',
+          background: 'linear-gradient(180deg, #5F49FF 0%, #533AFD 100%)',
           color: '#FFFFFF',
+          boxShadow: '0 8px 20px -14px rgba(83, 58, 253, 0.9)',
           '&:hover': {
-            background: '#4032C8',
+            background: 'linear-gradient(180deg, #5540EE 0%, #4032C8 100%)',
+            boxShadow: '0 10px 24px -14px rgba(83, 58, 253, 0.95)',
           },
         },
         outlined: {
-          borderColor: '#D4DEE9',
+          borderColor: '#CFDAE8',
           color: '#061B31',
+          backgroundColor: 'rgba(255,255,255,0.72)',
           '&:hover': {
-            borderColor: '#061B31',
-            backgroundColor: '#F8FAFD',
+            borderColor: '#AEBECD',
+            backgroundColor: '#FFFFFF',
           },
         },
       },
@@ -116,10 +120,11 @@ export const lightTheme = createTheme({
     MuiTableContainer: {
       styleOverrides: {
         root: {
-          borderTop: '1px solid #D4DEE9',
-          borderBottom: '1px solid #E5EDF5',
+          borderTop: '1px solid #DCE7F2',
+          borderBottom: '1px solid #E6EDF5',
           borderRadius: 0,
           boxShadow: 'none',
+          backgroundColor: 'transparent',
         },
       },
     },
@@ -127,17 +132,17 @@ export const lightTheme = createTheme({
       styleOverrides: {
         head: {
           fontFamily: sans,
-          fontSize: '0.68rem',
-          fontWeight: 600,
+          fontSize: '0.67rem',
+          fontWeight: 700,
           textTransform: 'uppercase',
           letterSpacing: '0.16em',
-          color: '#64748D',
-          backgroundColor: 'transparent',
-          borderBottom: '1px solid #D4DEE9',
+          color: '#6A7B91',
+          backgroundColor: 'rgba(246, 249, 252, 0.72)',
+          borderBottom: '1px solid #DCE7F2',
           whiteSpace: 'nowrap',
         },
         body: {
-          borderBottomColor: '#EDF2F7',
+          borderBottomColor: '#EAF0F6',
           fontSize: '0.855rem',
           color: '#334155',
           fontVariantNumeric: 'tabular-nums',
@@ -147,8 +152,9 @@ export const lightTheme = createTheme({
     MuiTableRow: {
       styleOverrides: {
         root: {
+          transition: 'background-color 0.18s ease',
           '&:hover': {
-            backgroundColor: '#F8FAFD',
+            backgroundColor: '#F7FAFD',
           },
         },
       },
@@ -156,8 +162,8 @@ export const lightTheme = createTheme({
     MuiDialog: {
       styleOverrides: {
         paper: {
-          borderRadius: 8,
-          border: '1px solid #E5EDF5',
+          borderRadius: 14,
+          border: '1px solid #E3EBF4',
           boxShadow: '0 32px 80px -44px rgba(6, 27, 49, 0.45)',
         },
       },
@@ -165,17 +171,21 @@ export const lightTheme = createTheme({
     MuiOutlinedInput: {
       styleOverrides: {
         root: {
-          borderRadius: 4,
+          borderRadius: 8,
           backgroundColor: '#FFFFFF',
           '& fieldset': {
-            borderColor: '#D4DEE9',
+            borderColor: '#CFDAE8',
+            transition: 'border-color 0.2s ease, box-shadow 0.2s ease',
           },
           '&:hover fieldset': {
-            borderColor: '#AFC0D2',
+            borderColor: '#AEBECD',
           },
           '&.Mui-focused fieldset': {
             borderWidth: 1,
             borderColor: '#533AFD',
+          },
+          '&.Mui-focused': {
+            boxShadow: '0 0 0 3px rgba(83, 58, 253, 0.08)',
           },
         },
       },
@@ -183,8 +193,12 @@ export const lightTheme = createTheme({
     MuiAlert: {
       styleOverrides: {
         root: {
-          borderRadius: 2,
+          borderRadius: 8,
           fontSize: '0.82rem',
+          alignItems: 'center',
+        },
+        standard: {
+          border: '1px solid transparent',
         },
       },
     },
@@ -193,9 +207,10 @@ export const lightTheme = createTheme({
         tooltip: {
           fontFamily: mono,
           backgroundColor: '#061B31',
-          borderRadius: 2,
+          borderRadius: 6,
           fontSize: '0.7rem',
           padding: '6px 9px',
+          boxShadow: '0 10px 24px -16px rgba(6, 27, 49, 0.7)',
         },
       },
     },

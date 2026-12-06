@@ -1,6 +1,6 @@
 import { CONTRACTS, QOREDIANA_TESTNET } from '../config/contracts';
 
-type PageKey = 'recent' | 'txchannel' | 'auditor' | 'agent';
+type PageKey = 'home' | 'recent' | 'txchannel' | 'auditor' | 'agent';
 
 interface TopBarProps {
   activePage: PageKey;
@@ -14,6 +14,7 @@ const shorten = (value: string, chars = 6) =>
   value.length > chars * 2 + 2 ? `${value.slice(0, chars + 2)}...${value.slice(-chars)}` : value;
 
 const NAV_ITEMS: Array<{ key: PageKey; label: string }> = [
+  { key: 'home', label: 'Overview' },
   { key: 'recent', label: 'Recent Tx' },
   { key: 'txchannel', label: 'Tx Channel' },
   { key: 'auditor', label: 'Auditor' },

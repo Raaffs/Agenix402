@@ -3,13 +3,14 @@ import { TopBar, type PageKey } from './components/TopBar';
 import { PageMasthead } from './components/PageMasthead';
 import { AgentPage } from './pages/AgentPage';
 import { AuditorPage } from './pages/AuditorPage';
+import { LandingPage } from './pages/LandingPage';
 import { RecentTxPage } from './pages/RecentTxPage';
 import { TxChannelPage } from './pages/TxChannelPage';
 import { connectQorexWallet } from './utils/qorexWallet';
 import './App.css';
 
 export function App() {
-  const [activePage, setActivePage] = useState<PageKey>('agent');
+  const [activePage, setActivePage] = useState<PageKey>('home');
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
   const [pageAction, setPageAction] = useState<React.ReactNode>(null);
 
@@ -39,6 +40,13 @@ export function App() {
       <main className="page-container">
         <PageMasthead page={activePage} />
 
+        {activePage === 'home' && (
+          <LandingPage
+            onNavigate={setActivePage}
+            onConnect={handleConnectClick}
+            walletAddress={walletAddress}
+          />
+        )}
         {activePage === 'recent' && <RecentTxPage />}
         {activePage === 'txchannel' && <TxChannelPage walletAddress={walletAddress} />}
         {activePage === 'auditor' && <AuditorPage />}
