@@ -26,6 +26,9 @@ export function TopBar({ activePage, onNavigate, walletAddress, onConnect, actio
       <div className="app-topbar-inner">
         <div className="brand-block">
           <div className="brand-row">
+            <span className="brand-mark" aria-hidden="true">
+              Q
+            </span>
             <span className="brand-name">Qore402</span>
             <span className="network-badge">Testnet</span>
           </div>

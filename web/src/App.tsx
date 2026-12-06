@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
 import { TopBar, type PageKey } from './components/TopBar';
+import { PageMasthead } from './components/PageMasthead';
 import { AgentPage } from './pages/AgentPage';
 import { AuditorPage } from './pages/AuditorPage';
 import { RecentTxPage } from './pages/RecentTxPage';
@@ -36,6 +37,8 @@ export function App() {
       />
 
       <main className="page-container">
+        <PageMasthead page={activePage} />
+
         {activePage === 'recent' && <RecentTxPage />}
         {activePage === 'txchannel' && <TxChannelPage walletAddress={walletAddress} />}
         {activePage === 'auditor' && <AuditorPage />}

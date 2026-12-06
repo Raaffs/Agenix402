@@ -10,7 +10,6 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
-import InboxRoundedIcon from '@mui/icons-material/InboxRounded';
 
 export interface ColumnDef<T> {
   key: string;
@@ -43,17 +42,26 @@ export function DataTable<T>({
     return (
       <Box
         sx={{
-          py: 8,
+          py: 7,
           display: 'flex',
-          flexDirection: 'column',
           alignItems: 'center',
           gap: 1.5,
+          borderTop: '1px solid',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
           color: 'text.secondary',
         }}
       >
-        <CircularProgress size={28} thickness={4} />
-        <Typography variant="body2" sx={{ fontWeight: 500 }}>
-          Syncing events from QoreDiana Testnet...
+        <CircularProgress size={16} thickness={5} />
+        <Typography
+          variant="caption"
+          sx={{
+            fontWeight: 500,
+            letterSpacing: '0.14em',
+            textTransform: 'uppercase',
+          }}
+        >
+          Loading on-chain events
         </Typography>
       </Box>
     );
@@ -63,40 +71,39 @@ export function DataTable<T>({
     return (
       <Box
         sx={{
-          py: 8,
-          px: 3,
+          py: 7,
           display: 'flex',
           flexDirection: 'column',
-          alignItems: 'center',
-          textAlign: 'center',
-          gap: 0.75,
+          alignItems: 'flex-start',
+          textAlign: 'left',
+          gap: 0.6,
+          borderTop: '1px solid',
+          borderBottom: '1px solid',
+          borderColor: 'divider',
         }}
       >
-        <Box
+        <Typography
+          variant="caption"
+          color="text.secondary"
           sx={{
-            width: 48,
-            height: 48,
-            borderRadius: '50%',
-            bgcolor: '#F1F5F9',
-            color: '#64748B',
-            display: 'grid',
-            placeItems: 'center',
-            mb: 0.5,
+            fontWeight: 600,
+            letterSpacing: '0.16em',
+            textTransform: 'uppercase',
           }}
         >
-          <InboxRoundedIcon />
-        </Box>
+          No records
+        </Typography>
         <Typography
           variant="subtitle1"
           color="text.primary"
-          sx={{ fontWeight: 700 }}
+          sx={{ fontWeight: 500 }}
         >
           {emptyTitle}
         </Typography>
         <Typography
           variant="body2"
           color="text.secondary"
-          sx={{ maxWidth: 380 }}
+          sx={{ maxWidth: 460 }}
         >
           {emptyDescription}
         </Typography>
@@ -105,7 +112,7 @@ export function DataTable<T>({
   }
 
   return (
-    <TableContainer sx={{ borderRadius: 2.5 }}>
+    <TableContainer>
       <Table sx={{ minWidth: 680 }}>
         <TableHead>
           <TableRow>

@@ -239,10 +239,10 @@ export const RegisterAgentButton: React.FC<RegisterAgentProps> = ({
         slotProps={{
           paper: {
             sx: {
-              borderRadius: 3.5,
+              borderRadius: 1,
               border: "1px solid",
               borderColor: "divider",
-              boxShadow: "0 24px 48px -12px rgba(15, 23, 42, 0.16)",
+              boxShadow: "0 32px 80px -44px rgba(6, 27, 49, 0.45)",
             },
           },
         }}
@@ -260,9 +260,9 @@ export const RegisterAgentButton: React.FC<RegisterAgentProps> = ({
               sx={{
                 width: 36,
                 height: 36,
-                borderRadius: 2,
-                bgcolor: "primary.light",
-                color: "primary.main",
+                borderRadius: 0.5,
+                bgcolor: "primary.main",
+                color: "#FFFFFF",
                 display: "grid",
                 placeItems: "center",
               }}
@@ -312,8 +312,8 @@ export const RegisterAgentButton: React.FC<RegisterAgentProps> = ({
               <Box
                 sx={{
                   p: 1.75,
-                  borderRadius: 2.5,
-                  bgcolor: "#F8FAFC",
+                  borderRadius: 0.5,
+                  bgcolor: "#F6F9FC",
                   border: "1px solid",
                   borderColor: "divider",
                   fontSize: "0.8rem",
@@ -389,16 +389,8 @@ export const RegisterAgentButton: React.FC<RegisterAgentProps> = ({
                 </Stack>
               </Box>
 
-              {status && (
-                <Alert severity="info" sx={{ borderRadius: 2 }}>
-                  {status}
-                </Alert>
-              )}
-              {error && (
-                <Alert severity="error" sx={{ borderRadius: 2 }}>
-                  {error}
-                </Alert>
-              )}
+              {status && <Alert severity="info">{status}</Alert>}
+              {error && <Alert severity="error">{error}</Alert>}
             </Stack>
           </DialogContent>
 

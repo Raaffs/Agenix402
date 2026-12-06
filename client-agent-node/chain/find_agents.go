@@ -110,7 +110,7 @@ func (q *ConnClient) FindRegisteredAgents(
 		if err := it.Error(); err != nil {
 			it.Close()
 			return nil, fmt.Errorf("iterate AgentRegistered [%d..%d]: %w", from, to, err)
-		}
+		}	
 		it.Close()
 
 		if to == targetEnd {
@@ -121,6 +121,7 @@ func (q *ConnClient) FindRegisteredAgents(
 
 	return agents, nil
 }
+
 func (q *ConnClient) GetLatestAgentTrustScore(ctx context.Context, registryAddr, agentAddr common.Address) (*big.Int, error) {
 	reg, ethClient, err := q.newAgentRegistry(ctx, registryAddr)
 	if err != nil {
