@@ -68,7 +68,7 @@ The main capabilities, in plain terms:
 
 On-chain helper contracts referenced above: PQC verification `0x0000000000000000000000000000000000000a01`, AI risk scoring `0x0000000000000000000000000000000000000B01`, and anomaly detection `0x0000000000000000000000000000000000000B02`.
 
-For exact contract formulas, event signatures, and penalty examples, see [`docs/contracts.readme.md`](docs/contracts.readme.md). For the end-to-end ML-DSA signing and dispute sequence, see [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md).
+For exact contract formulas, event signatures, and penalty examples, see [`docs/contracts/contracts.readme.md`](docs/contracts/contracts.readme.md). For the end-to-end ML-DSA signing and dispute sequence, see [`docs/mldsa-and-tx-flow/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow/mldsa-and-tx-flow.readme.md).
 
 ## Protocol Flow
 
@@ -139,7 +139,7 @@ All three contracts are deployed on QoreChain testnet **Diana** (EVM chain ID `9
 These values are defined in [`web/src/config/contracts.ts`](web/src/config/contracts.ts) and mirrored into the node `.env` files.
 
 
-See [`docs/contracts.readme.md`](docs/contracts.readme.md) for the full contract reference (ML-DSA-87 precompile verification, AI risk/anomaly scoring, provider trust slashing, auditor median/confidence formulas, and the `TxChannel` dispute lifecycle) and [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md) for the end-to-end signing and dispute sequence.
+See [`docs/contracts/contracts.readme.md`](docs/contracts/contracts.readme.md) for the full contract reference (ML-DSA-87 precompile verification, AI risk/anomaly scoring, provider trust slashing, auditor median/confidence formulas, and the `TxChannel` dispute lifecycle) and [`docs/mldsa-and-tx-flow/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow/mldsa-and-tx-flow.readme.md) for the end-to-end signing and dispute sequence.
 
 | Contract | Responsibility |
 | --- | --- |
@@ -156,14 +156,14 @@ See [`docs/contracts.readme.md`](docs/contracts.readme.md) for the full contract
 | `auditor-node/` | Go auditor service. Verifies provider signatures, evaluates disputed outputs, and submits on-chain audit scores. |
 | `client-agent-node/` | Client tooling: Go MCP server, x402 session client, registry queries, and a Python LangGraph + Gemini orchestrator. |
 | `contracts/` | Foundry/Solidity contracts: `AgentRegistry`, `AuditorRegistry`, and `TxChannel`. |
-| `docs/` | Deep-dive documentation: [`docs/contracts.readme.md`](docs/contracts.readme.md) for scoring/slashing formulas and [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md) for ML-DSA signing and the dispute flow. |
+| `docs/` | Deep-dive documentation: [`docs/contracts/contracts.readme.md`](docs/contracts/contracts.readme.md) for scoring/slashing formulas and [`docs/mldsa-and-tx-flow/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow/mldsa-and-tx-flow.readme.md) for ML-DSA signing and the dispute flow. |
 | `web/` | React/Vite dashboard for registry, session, and audit visibility. |
 
 ## Implementation Status
 
 The current reference implementation covers A2A discovery, HTTP 402 pay-per-call sessions, cumulative ML-DSA-87-signed vouchers, on-chain agent/auditor registries, and on-chain audit submission. ML-KEM encrypted streaming envelopes, pay-per-minute metering, live balance settlement, and full MCP orchestration of `openTx` are part of the protocol design and are not yet fully wired into the reference nodes.
 
-Known wiring gaps are documented in [`docs/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow.readme.md), including: `open_tx` is not exposed as an MCP tool; `txId` must be passed manually to `run_x402_session`; auditor HTTP endpoints are local configuration (registry events return addresses only); the client-to-auditor request shape does not yet match `auditor-node`; and the deployed `TxChannel` slashes provider trust on `0x6198...` rather than the `0xc04...` registry used by the app.
+Known wiring gaps are documented in [`docs/mldsa-and-tx-flow/mldsa-and-tx-flow.readme.md`](docs/mldsa-and-tx-flow/mldsa-and-tx-flow.readme.md), including: `open_tx` is not exposed as an MCP tool; `txId` must be passed manually to `run_x402_session`; auditor HTTP endpoints are local configuration (registry events return addresses only); the client-to-auditor request shape does not yet match `auditor-node`; and the deployed `TxChannel` slashes provider trust on `0x6198...` rather than the `0xc04...` registry used by the app.
 
 ## License
 

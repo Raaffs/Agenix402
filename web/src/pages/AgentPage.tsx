@@ -115,10 +115,9 @@ async function queryEventsInChunks(
 interface AgentPageProps {
   walletAddress: string | null;
   onConnect: (address: string) => void;
-  onRegisterActionReady: (action: React.ReactNode) => void;
 }
 
-export function AgentPage({ walletAddress, onConnect, onRegisterActionReady }: AgentPageProps) {
+export function AgentPage({ walletAddress, onConnect }: AgentPageProps) {
   const [agents, setAgents] = useState<RegisteredAgentRow[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [fetchError, setFetchError] = useState<string | null>(null);
@@ -179,17 +178,6 @@ export function AgentPage({ walletAddress, onConnect, onRegisterActionReady }: A
   useEffect(() => {
     fetchRegisteredAgents();
   }, [fetchRegisteredAgents]);
-
-  useEffect(() => {
-    onRegisterActionReady(
-      <RegisterAgentButton
-        connectedAddress={walletAddress}
-        onConnect={onConnect}
-        onRegistered={fetchRegisteredAgents}
-      />
-    );
-    return () => onRegisterActionReady(null);
-  }, [walletAddress, onConnect, fetchRegisteredAgents, onRegisterActionReady]);
 
   const columns: ColumnDef<RegisteredAgentRow>[] = useMemo(
     () => [
@@ -255,9 +243,16 @@ export function AgentPage({ walletAddress, onConnect, onRegisterActionReady }: A
           <h2>Registered Agents ({agents.length})</h2>
           <p className="section-subtitle">Agents registered on AgentRegistry, loaded from on-chain events.</p>
         </div>
-        <button className="btn-secondary btn-sm" onClick={fetchRegisteredAgents} disabled={isLoading}>
-          Refresh
-        </button>
+        <div className="card-header-actions">
+          <button className="btn-secondary btn-sm" onClick={fetchRegisteredAgents} disabled={isLoading}>
+            Refresh
+          </button>
+          <RegisterAgentButton
+            connectedAddress={walletAddress}
+            onConnect={onConnect}
+            onRegistered={fetchRegisteredAgents}
+          />
+        </div>
       </div>
 
       {fetchError && <div className="alert alert-error">{fetchError}</div>}

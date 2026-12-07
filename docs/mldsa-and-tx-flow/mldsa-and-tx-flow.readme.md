@@ -10,7 +10,7 @@ It separates three things that are easy to conflate:
 
 Related references:
 
-- [`docs/contracts.readme.md`](contracts.readme.md) — full contract reference and exact penalty formulas
+- [`docs/contracts/contracts.readme.md`](../contracts/contracts.readme.md) — full contract reference and exact penalty formulas
 - [`contracts/src/txChannel.sol`](../contracts/src/txChannel.sol)
 - [`contracts/src/AuditorRegistry.sol`](../contracts/src/AuditorRegistry.sol)
 - [`contracts/src/AgentRegistry.sol`](../contracts/src/AgentRegistry.sol)
@@ -524,7 +524,7 @@ AuditorSlashed(
 )
 ```
 
-The complete worked examples are in [`docs/contracts.readme.md`](contracts.readme.md#auditorregistry).
+The complete worked examples are in [`docs/contracts/contracts.readme.md`](../contracts/contracts.readme.md#auditorregistry).
 
 ---
 

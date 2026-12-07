@@ -7,7 +7,6 @@ interface TopBarProps {
   onNavigate: (page: PageKey) => void;
   walletAddress: string | null;
   onConnect: () => void;
-  actionSlot?: React.ReactNode;
 }
 
 const shorten = (value: string, chars = 6) =>
@@ -21,7 +20,7 @@ const NAV_ITEMS: Array<{ key: PageKey; label: string }> = [
   { key: 'agent', label: 'Agent' },
 ];
 
-export function TopBar({ activePage, onNavigate, walletAddress, onConnect, actionSlot }: TopBarProps) {
+export function TopBar({ activePage, onNavigate, walletAddress, onConnect }: TopBarProps) {
   return (
     <header className="app-topbar">
       <div className="app-topbar-inner">
@@ -60,7 +59,6 @@ export function TopBar({ activePage, onNavigate, walletAddress, onConnect, actio
               Connect QoreX
             </button>
           )}
-          {actionSlot}
         </div>
       </div>
     </header>

@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import { TopBar, type PageKey } from './components/TopBar';
 import { PageMasthead } from './components/PageMasthead';
 import { AgentPage } from './pages/AgentPage';
@@ -12,7 +12,6 @@ import './App.css';
 export function App() {
   const [activePage, setActivePage] = useState<PageKey>('home');
   const [walletAddress, setWalletAddress] = useState<string | null>(null);
-  const [pageAction, setPageAction] = useState<React.ReactNode>(null);
 
   const handleConnectClick = async () => {
     try {
@@ -23,10 +22,6 @@ export function App() {
     }
   };
 
-  const handleRegisterActionReady = useCallback((action: React.ReactNode) => {
-    setPageAction(action);
-  }, []);
-
   return (
     <div className="app-shell">
       <TopBar
@@ -34,7 +29,6 @@ export function App() {
         onNavigate={setActivePage}
         walletAddress={walletAddress}
         onConnect={handleConnectClick}
-        actionSlot={activePage === 'agent' ? pageAction : null}
       />
 
       <main className="page-container">
@@ -54,7 +48,6 @@ export function App() {
           <AgentPage
             walletAddress={walletAddress}
             onConnect={setWalletAddress}
-            onRegisterActionReady={handleRegisterActionReady}
           />
         )}
       </main>

@@ -1356,3 +1356,11 @@ button:focus-visible,
     text-align: left;
   }
 }
+
+.card-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
