@@ -1,12 +1,17 @@
 use alloy::{
-    primitives::{Address, address},
-    sol,
-    sol_types::SolEvent,
-    rpc::types::Filter
+    primitives::{Address}
 };
 mod watcher;
 use eyre::{Ok, Result};
-use std::{ops::Add, time::Duration};
+mod store;
+use axum::{
+    
+};
+
+#[derive(Clone)]
+pub struct AppState{
+
+} 
 
 
 #[tokio::main]

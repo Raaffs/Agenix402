@@ -6,11 +6,13 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync"
 	"testing"
 
+	"qore402/common/crypto"
 	"qore402/common/wallet"
 
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -25,6 +27,10 @@ func TestSessionClient_SketchyCNN(t *testing.T) {
 
 	restSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "" && len(r.URL.Path) > 20 && r.URL.Path[:20] == "/qorechain/pqc/v1/ke" {
+			_, _ = w.Write([]byte(`{"found":true,"kem_key":{"address":"qor1test","public_key":"AAAA"}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"account":{"account_number":"1","sequence":"0"}}`))
 	}))
 	defer restSrv.Close()
@@ -54,6 +60,10 @@ func TestRunSessionCollectsReplies(t *testing.T) {
 
 	restSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "" && len(r.URL.Path) > 20 && r.URL.Path[:20] == "/qorechain/pqc/v1/ke" {
+			_, _ = w.Write([]byte(`{"found":true,"kem_key":{"address":"qor1test","public_key":"AAAA"}}`))
+			return
+		}
 		_, _ = w.Write([]byte(`{"account":{"account_number":"1","sequence":"0"}}`))
 	}))
 	defer restSrv.Close()
@@ -158,6 +168,161 @@ func TestRunSessionCollectsReplies(t *testing.T) {
 	}
 	for i, in := range inputs {
 		if want := "reply:" + in; replies[i].Result != want {
+			t.Errorf("reply %d result = %q, want %q", i, replies[i].Result, want)
+		}
+		if want := int64(i + 1); replies[i].CallCount != want {
+			t.Errorf("reply %d call count = %d, want %d", i, replies[i].CallCount, want)
+		}
+	}
+}
+
+func TestRunSessionEncryptedMLKEM(t *testing.T) {
+	sdk.GetConfig().SetBech32PrefixForAccount("qor", "qorpub")
+
+	restSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		if r.URL.Path != "" && len(r.URL.Path) > 20 && r.URL.Path[:20] == "/qorechain/pqc/v1/ke" {
+			_, _ = w.Write([]byte(`{"found":true,"kem_key":{"address":"qor1test","public_key":"AAAA"}}`))
+			return
+		}
+		_, _ = w.Write([]byte(`{"account":{"account_number":"1","sequence":"0"}}`))
+	}))
+	defer restSrv.Close()
+
+	wlt, err := wallet.NewAgentWallet(wallet.Config{
+		Mnemonic: testMnemonic,
+		ChainID:  "qorechain-1",
+		RestURL:  restSrv.URL,
+	})
+	if err != nil {
+		t.Fatalf("NewAgentWallet: %v", err)
+	}
+
+	serverMnemonic, err := accounts.GenerateMnemonic(128)
+	if err != nil {
+		t.Fatalf("GenerateMnemonic: %v", err)
+	}
+	serverKEM, err := crypto.DeriveKEMKeys(serverMnemonic, 1)
+	if err != nil {
+		t.Fatalf("DeriveKEMKeys: %v", err)
+	}
+	kp, err := pqc.GeneratePQCKeypair()
+	if err != nil {
+		t.Fatalf("GeneratePQCKeypair: %v", err)
+	}
+
+	const txID = "tx-mlkem-test"
+	const chainID = "qorechain-1"
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		payment := r.Header.Get("PAYMENT-SIGNATURE")
+		if payment == "" {
+			challenge, _ := json.Marshal(map[string]string{
+				"sessionId":      "sess-enc-1",
+				"payTo":          wlt.Address(),
+				"mlkemPublicKey": base64.StdEncoding.EncodeToString(serverKEM.MlkemPublicKey),
+				"chainId":        chainID,
+			})
+			w.Header().Set("PAYMENT-REQUIRED", base64.StdEncoding.EncodeToString(challenge))
+			w.WriteHeader(http.StatusPaymentRequired)
+			return
+		}
+
+		if r.Header.Get(crypto.HeaderMLKEMEncrypted) != "true" {
+			t.Errorf("expected %s=true on paid request", crypto.HeaderMLKEMEncrypted)
+			w.WriteHeader(http.StatusBadRequest)
+			return
+		}
+
+		encSig, err := base64.StdEncoding.DecodeString(payment)
+		if err != nil {
+			t.Errorf("decode payment: %v", err)
+			return
+		}
+		plainSig, err := crypto.Decrypt(serverKEM, encSig, crypto.X402Purpose, chainID)
+		if err != nil {
+			t.Errorf("decrypt payment header: %v", err)
+			return
+		}
+		var paid struct {
+			SessionID string `json:"sessionId"`
+			TxID      string `json:"txId"`
+			CallCount int64  `json:"callCount"`
+			Amount    string `json:"amount"`
+		}
+		if err := json.Unmarshal(plainSig, &paid); err != nil {
+			t.Errorf("unmarshal payment: %v", err)
+			return
+		}
+
+		encBody, err := io.ReadAll(r.Body)
+		if err != nil {
+			t.Errorf("read body: %v", err)
+			return
+		}
+		plainBody, err := crypto.Decrypt(serverKEM, encBody, crypto.X402Purpose, chainID)
+		if err != nil {
+			t.Errorf("decrypt body: %v", err)
+			return
+		}
+		var body struct {
+			Input string `json:"input"`
+		}
+		if err := json.Unmarshal(plainBody, &body); err != nil {
+			t.Errorf("unmarshal body: %v", err)
+			return
+		}
+
+		clientKEMPub, err := base64.StdEncoding.DecodeString(r.Header.Get(crypto.HeaderMLKEMPublicKey))
+		if err != nil || len(clientKEMPub) == 0 {
+			t.Errorf("missing or invalid %s: %v", crypto.HeaderMLKEMPublicKey, err)
+			return
+		}
+
+		const denom = "uqor"
+		const serverAddr = "qor1testserver"
+		result := "enc-reply:" + body.Input
+		msg := []byte(fmt.Sprintf("%s:%s:%d:%s:%s:%s:%s", paid.SessionID, paid.TxID, paid.CallCount, paid.Amount, denom, result, serverAddr))
+		sig, err := pqc.PQCSign(kp.SecretKey, msg)
+		if err != nil {
+			t.Errorf("PQCSign: %v", err)
+			return
+		}
+
+		respBytes, _ := json.Marshal(ServerReply{
+			SessionID:    paid.SessionID,
+			TxID:         paid.TxID,
+			CallCount:    paid.CallCount,
+			Amount:       paid.Amount,
+			Denom:        denom,
+			Result:       result,
+			ServerPubKey: hex.EncodeToString(kp.PublicKey),
+			ServerSigHex: hex.EncodeToString(sig),
+			Address:      serverAddr,
+		})
+		encResp, err := crypto.Encrypt([][]byte{clientKEMPub}, respBytes, crypto.X402Purpose, chainID)
+		if err != nil {
+			t.Errorf("encrypt response: %v", err)
+			return
+		}
+
+		w.Header().Set("X-Session-ID", "sess-enc-1")
+		w.Header().Set(crypto.HeaderMLKEMEncrypted, "true")
+		w.Header().Set("Content-Type", "application/octet-stream")
+		_, _ = w.Write(encResp)
+	}))
+	defer srv.Close()
+
+	client := NewSessionClient(nil, wlt, srv.URL, wlt.Address(), txID)
+	inputs := []string{"cat-1", "cat-2"}
+	replies, err := client.RunSession(context.Background(), 1_000, inputs)
+	if err != nil {
+		t.Fatalf("RunSession: %v", err)
+	}
+	if len(replies) != len(inputs) {
+		t.Fatalf("RunSession returned %d replies, want %d", len(replies), len(inputs))
+	}
+	for i, in := range inputs {
+		if want := "enc-reply:" + in; replies[i].Result != want {
 			t.Errorf("reply %d result = %q, want %q", i, replies[i].Result, want)
 		}
 		if want := int64(i + 1); replies[i].CallCount != want {

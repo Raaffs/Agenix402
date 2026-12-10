@@ -10,10 +10,12 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"qore402/common/crypto"
 	"qore402/common/wallet"
 	"strconv"
 
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
+	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/query"
 )
 
 // ServerReply is a verified response returned by the server for one call.
@@ -41,10 +43,12 @@ type SessionClient struct {
 	PayTo          string
 	SessionID      string
 	CallCount      int64
-	FrozenSeq      uint64
-	SeqInitialized bool
-	LastTxB64      string
-	TxID           string
+	FrozenSeq       uint64
+	SeqInitialized  bool
+	LastTxB64       string
+	TxID            string
+	ServerKEMPubKey []byte
+	ServerChainID   string
 }
 
 func NewSessionClient(httpClient *http.Client, wallet *wallet.AgentWallet, endpoint, payTo string, txid string) *SessionClient {
@@ -66,6 +70,18 @@ func (c *SessionClient) ResetSession() {
 	c.FrozenSeq = 0
 	c.SeqInitialized = false
 	c.LastTxB64 = ""
+	c.ServerKEMPubKey = nil
+	c.ServerChainID = ""
+}
+
+func (c *SessionClient) encryptionChainID() string {
+	if c.ServerChainID != "" {
+		return c.ServerChainID
+	}
+	if c.Wallet != nil && c.Wallet.ChainID() != "" {
+		return c.Wallet.ChainID()
+	}
+	return "qorechain-1"
 }
 
 func (c *SessionClient) ensureFrozenSequence(ctx context.Context) (uint64, error) {
@@ -98,11 +114,26 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 		if err != nil {
 			return nil, err
 		}
+		encryptReq := len(c.ServerKEMPubKey) > 0 && c.Wallet != nil && len(c.Wallet.KEMPublicKey()) > 0
+		if encryptReq {
+			body, err = crypto.Encrypt([][]byte{c.ServerKEMPubKey}, body, crypto.X402Purpose, c.encryptionChainID())
+			if err != nil {
+				return nil, fmt.Errorf("encrypt request body: %w", err)
+			}
+		}
 		req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.Endpoint, bytes.NewReader(body))
 		if err != nil {
 			return nil, err
 		}
-		req.Header.Set("Content-Type", "application/json")
+		if encryptReq {
+			req.Header.Set("Content-Type", "application/octet-stream")
+			req.Header.Set(crypto.HeaderMLKEMEncrypted, "true")
+		} else {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		if c.Wallet != nil && len(c.Wallet.KEMPublicKey()) > 0 {
+			req.Header.Set(crypto.HeaderMLKEMPublicKey, base64.StdEncoding.EncodeToString(c.Wallet.KEMPublicKey()))
+		}
 		if c.SessionID != "" {
 			req.Header.Set("X-Session-ID", c.SessionID)
 		}
@@ -126,17 +157,32 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 		_ = resp.Body.Close()
 
 		var ch struct {
-			SessionID string `json:"sessionId"`
-			PayTo     string `json:"payTo"`
+			SessionID      string `json:"sessionId"`
+			PayTo          string `json:"payTo"`
+			MlkemPublicKey string `json:"mlkemPublicKey"`
+			ChainID        string `json:"chainId"`
 		}
 
 		if rawCh, err := base64.StdEncoding.DecodeString(resp.Header.Get("PAYMENT-REQUIRED")); err == nil {
 			_ = json.Unmarshal(rawCh, &ch)
 		}
+		if ch.ChainID != "" {
+			c.ServerChainID = ch.ChainID
+		}
 
 		recipient := c.PayTo
 		if recipient == "" {
 			recipient = ch.PayTo
+		}
+
+		if ch.MlkemPublicKey != "" && c.Wallet != nil && c.Wallet.REST != "" && recipient != "" {
+			if res, err := query.NewRestClient(c.Wallet.REST, c.HTTP).GetKEMKey(recipient); err == nil && res != nil && res.Found {
+				if decodedKey, err := base64.StdEncoding.DecodeString(ch.MlkemPublicKey); err == nil && len(decodedKey) > 0 {
+					c.ServerKEMPubKey = decodedKey
+				}
+			} else {
+				c.ServerKEMPubKey = nil
+			}
 		}
 
 		sid := c.SessionID
@@ -167,6 +213,12 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 		if err != nil {
 			return ServerReply{}, false, err
 		}
+		if len(c.ServerKEMPubKey) > 0 && c.Wallet != nil && len(c.Wallet.KEMPublicKey()) > 0 {
+			payload, err = crypto.Encrypt([][]byte{c.ServerKEMPubKey}, payload, crypto.X402Purpose, c.encryptionChainID())
+			if err != nil {
+				return ServerReply{}, false, fmt.Errorf("encrypt payment header: %w", err)
+			}
+		}
 
 		resp, err = doReq(base64.StdEncoding.EncodeToString(payload))
 		if err != nil {
@@ -185,8 +237,22 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 	}
 
 	var out ServerReply
-	if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
-		return ServerReply{}, false, fmt.Errorf("decode response: %w", err)
+	if resp.Header.Get(crypto.HeaderMLKEMEncrypted) == "true" {
+		encResp, err := io.ReadAll(resp.Body)
+		if err != nil {
+			return ServerReply{}, false, fmt.Errorf("read encrypted response: %w", err)
+		}
+		plainResp, err := crypto.Decrypt(c.Wallet.KEMKeyPair(), encResp, crypto.X402Purpose, c.encryptionChainID())
+		if err != nil {
+			return ServerReply{}, false, fmt.Errorf("decrypt response: %w", err)
+		}
+		if err := json.Unmarshal(plainResp, &out); err != nil {
+			return ServerReply{}, false, fmt.Errorf("decode response: %w", err)
+		}
+	} else {
+		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+			return ServerReply{}, false, fmt.Errorf("decode response: %w", err)
+		}
 	}
 
 	pubBytes, err := hex.DecodeString(out.ServerPubKey)

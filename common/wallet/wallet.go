@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"log"
 	"qore402/common/connection"
+	"qore402/common/crypto"
 
 	"cosmossdk.io/math"
 	sdk "github.com/cosmos/cosmos-sdk/types"
@@ -17,6 +18,7 @@ import (
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/pqc"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/signbytes"
 	"github.com/qorechain/qorechain-sdk/packages/go/qorechain/tx"
+	qoreseal "github.com/qorechain/qoreseal/go"
 )
 
 type Config struct {
@@ -34,7 +36,8 @@ type AgentWallet struct {
 	account          accounts.Secp256k1Account
 	pqcKey           pqc.Keypair
 	signBytesVersion signbytes.Version
-	kemPubKey		 []byte				
+	kemKeys          qoreseal.SealKeyPair
+	kemPubKey        []byte
 	feeDenom         string
 	defaultFeeAmount string
 	defaultGasLimit  string
@@ -57,6 +60,11 @@ func NewAgentWallet(cfg Config) (*AgentWallet, error) {
 	pqcKey, err := authenticator.DerivePQCCanonical(acc.Address, cfg.Mnemonic)
 	if err != nil {
 		return nil, fmt.Errorf("derive pqc keypair: %w", err)
+	}
+
+	kemKeys, err := crypto.DeriveKEMKeys(cfg.Mnemonic, cfg.AccountIndex)
+	if err != nil {
+		return nil, fmt.Errorf("derive kem keypair: %w", err)
 	}
 
 	// Testnet chain IDs can map to more than one sign-bytes version, so resolve
@@ -95,6 +103,8 @@ func NewAgentWallet(cfg Config) (*AgentWallet, error) {
 		account:          acc,
 		pqcKey:           pqcKey,
 		signBytesVersion: sbVersion,
+		kemKeys:          kemKeys,
+		kemPubKey:        kemKeys.MlkemPublicKey,
 		feeDenom:         feeDenom,
 		defaultFeeAmount: feeAmount,
 		defaultGasLimit:  gasLimit,
@@ -112,6 +122,14 @@ func (w *AgentWallet) ChainID() string {
 }
 func (w *AgentWallet) GetMLDSAAndECDSAPublicKey() ([]byte, []byte) {
 	return w.pqcKey.PublicKey, w.account.PublicKey
+}
+
+func (w *AgentWallet) KEMPublicKey() []byte {
+	return w.kemPubKey
+}
+
+func (w *AgentWallet) KEMKeyPair() qoreseal.SealKeyPair {
+	return w.kemKeys
 }
 
 func (w *AgentWallet) BuildOfflineHybridTx(

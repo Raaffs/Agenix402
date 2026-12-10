@@ -8,6 +8,8 @@ use eyre::Result;
 use futures_util::StreamExt;
 use tokio::time::sleep;
 
+use crate::store::models::{AuditRecordedEvent, TxOpenedEvent};
+
 sol! {
     event TxOpened(
         bytes32 indexed txId,
@@ -19,6 +21,30 @@ sol! {
     );
     event AuditRecorded(bytes32 indexed txId, address indexed auditor, uint256 score, uint256 count);
     event TxFinalized(bytes32 indexed txId, address indexed agent, uint8 mode);
+}
+
+impl From<TxOpened> for TxOpenedEvent {
+    fn from(event: TxOpened) -> Self {
+        Self {
+            tx_id: event.txId,
+            from: event.from,
+            agent: event.agent,
+            input_hash: event.inputHash,
+            mode: event.mode,
+            expires_at: event.expiresAt,
+        }
+    }
+}
+
+impl From<AuditRecorded> for AuditRecordedEvent {
+    fn from(event: AuditRecorded) -> Self {
+        Self {
+            tx_id: event.txId,
+            auditor: event.auditor,
+            score: event.score,
+            count: event.count,
+        }
+    }
 }
 
 pub async fn run<P: Provider + Clone>(p: P, contract: Address) -> Result<()> {
