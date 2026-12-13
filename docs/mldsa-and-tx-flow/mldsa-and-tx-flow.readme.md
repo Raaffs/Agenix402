@@ -121,7 +121,7 @@ The `agentCardURI` is what clients later fetch from `/.well-known/agent.json`.
 
 ### Step 1 — Discovery and first request
 
-The client discovers agents from `AgentRegistered` events, fetches each `agentCardURI`, and selects an execution endpoint such as `/sketchycnn`.
+The client discovers agents from `AgentRegistered` events, fetches each `agentCardURI`, and selects an execution endpoint such as `/API-END-POINT`.
 
 The first request has no `PAYMENT-SIGNATURE`. The provider responds:
 
@@ -313,7 +313,7 @@ The client passes the returned `txId` into the x402 session as `tx_id`:
 
 ```json
 {
-  "endpoint": "http://<agent>/sketchycnn",
+  "endpoint": "http://<agent>/API-END-POINT",
   "pay_to": "qor1...",
   "tx_id": "0x<txId from TxOpened>",
   "base_pay_per_call": 1000000,
@@ -544,12 +544,12 @@ sequenceDiagram
     AR-->>C: agent, card URI, trust/risk, ML-DSA hashes
     C->>AI: GET /.well-known/agent.json
     AI-->>C: skill endpoint + metadata
-    C->>AI: POST /sketchycnn (no payment)
+    C->>AI: POST /API-END-POINT (no payment)
     AI-->>C: 402 + PAYMENT-REQUIRED challenge
     C->>Q: Read account number + sequence
     Q-->>C: account state
     C->>C: Build hybrid tx (secp256k1 + ML-DSA-87)
-    C->>AI: POST /sketchycnn + PAYMENT-SIGNATURE
+    C->>AI: POST /API-END-POINT + PAYMENT-SIGNATURE
     AI->>AI: Check callCount, amount, denom, key binding
     AI->>AI: inference
     AI->>AI: Sign session:txId:callCount:amount:denom:result:address
