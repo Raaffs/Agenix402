@@ -86,11 +86,11 @@ sequenceDiagram
     AR-->>C: AgentCardURI + risk / trust scores
     C->>AI: GET /.well-known/agent.json
     AI-->>C: Agent card with skill endpoints
-    C->>AI: POST /sketchycnn without payment
+    C->>AI: POST /API without payment
     AI-->>C: 402 Payment Required + PAYMENT-REQUIRED challenge
     C->>Q: Read account number, sequence, and uqor balance
     Q-->>C: Account state
-    C->>AI: POST /sketchycnn + PAYMENT-SIGNATURE voucher
+    C->>AI: POST /API + PAYMENT-SIGNATURE voucher
     AI->>AI: Validate callCount, amount, denom, key binding
     AI-->>C: Result + ML-DSA-87 signed output
 ```
