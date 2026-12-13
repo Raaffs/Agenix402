@@ -1,4 +1,4 @@
-# Qore402
+# Agenix402
 
 A post-quantum-secure AI agent streaming and metered billing system built on QoreChain, supporting flexible pay-per-minute and pay-per-call payment models without relying on expiring ECC keys.
 
