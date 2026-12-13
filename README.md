@@ -4,7 +4,7 @@ A post-quantum-secure AI agent streaming and metered billing system built on Qor
 
 ## Overview
 
-Qore402 enables clients to discover AI agents and auditors through on-chain registries, including A2A agent cards, negotiate access through HTTP 402 payment challenges, and establish encrypted sessions using ML-KEM. Usage is tracked through cumulative ML-DSA-87-signed vouchers; the reference nodes validate voucher structure and session key binding, while live balance settlement remains part of the intended protocol.
+Agenix402 enables clients to discover AI agents and auditors through on-chain registries, including A2A agent cards, negotiate access through HTTP 402 payment challenges, and establish encrypted sessions using ML-KEM. Usage is tracked through cumulative ML-DSA-87-signed vouchers; the reference nodes validate voucher structure and session key binding, while live balance settlement remains part of the intended protocol.
 
 ## Architecture
 
