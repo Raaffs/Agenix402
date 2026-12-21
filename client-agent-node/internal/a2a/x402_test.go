@@ -227,15 +227,14 @@ func TestRunSessionEncryptedMLKEM(t *testing.T) {
 			return
 		}
 
-		if r.Header.Get(crypto.HeaderMLKEMEncrypted) != "true" {
-			t.Errorf("expected %s=true on paid request", crypto.HeaderMLKEMEncrypted)
-			w.WriteHeader(http.StatusBadRequest)
-			return
-		}
-
 		encSig, err := base64.StdEncoding.DecodeString(payment)
 		if err != nil {
 			t.Errorf("decode payment: %v", err)
+			return
+		}
+		if !crypto.IsEnvelope(encSig) {
+			t.Errorf("expected PAYMENT-SIGNATURE to be a QoreSeal envelope")
+			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 		plainSig, err := crypto.Decrypt(serverKEM, encSig, crypto.X402Purpose, chainID)
@@ -244,10 +243,11 @@ func TestRunSessionEncryptedMLKEM(t *testing.T) {
 			return
 		}
 		var paid struct {
-			SessionID string `json:"sessionId"`
-			TxID      string `json:"txId"`
-			CallCount int64  `json:"callCount"`
-			Amount    string `json:"amount"`
+			SessionID      string `json:"sessionId"`
+			TxID           string `json:"txId"`
+			CallCount      int64  `json:"callCount"`
+			Amount         string `json:"amount"`
+			MLKEMPublicKey string `json:"mlkemPublicKey"`
 		}
 		if err := json.Unmarshal(plainSig, &paid); err != nil {
 			t.Errorf("unmarshal payment: %v", err)
@@ -257,6 +257,11 @@ func TestRunSessionEncryptedMLKEM(t *testing.T) {
 		encBody, err := io.ReadAll(r.Body)
 		if err != nil {
 			t.Errorf("read body: %v", err)
+			return
+		}
+		if !crypto.IsEnvelope(encBody) {
+			t.Errorf("expected encrypted request body")
+			w.WriteHeader(http.StatusBadRequest)
 			return
 		}
 		plainBody, err := crypto.Decrypt(serverKEM, encBody, crypto.X402Purpose, chainID)
@@ -272,9 +277,9 @@ func TestRunSessionEncryptedMLKEM(t *testing.T) {
 			return
 		}
 
-		clientKEMPub, err := base64.StdEncoding.DecodeString(r.Header.Get(crypto.HeaderMLKEMPublicKey))
+		clientKEMPub, err := base64.StdEncoding.DecodeString(paid.MLKEMPublicKey)
 		if err != nil || len(clientKEMPub) == 0 {
-			t.Errorf("missing or invalid %s: %v", crypto.HeaderMLKEMPublicKey, err)
+			t.Errorf("missing or invalid mlkemPublicKey in payment: %v", err)
 			return
 		}
 
@@ -306,7 +311,6 @@ func TestRunSessionEncryptedMLKEM(t *testing.T) {
 		}
 
 		w.Header().Set("X-Session-ID", "sess-enc-1")
-		w.Header().Set(crypto.HeaderMLKEMEncrypted, "true")
 		w.Header().Set("Content-Type", "application/octet-stream")
 		_, _ = w.Write(encResp)
 	}))

@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use alloy::{
@@ -8,7 +9,9 @@ use eyre::Result;
 use futures_util::StreamExt;
 use tokio::time::sleep;
 
-use crate::store::models::{AuditRecordedEvent, TxOpenedEvent};
+use crate::store::models::{
+    AuditRecordedEvent, AuditRecordedRepo, TxOpenedEvent, TxOpenedEventRepo,
+};
 
 sol! {
     event TxOpened(
@@ -47,7 +50,12 @@ impl From<AuditRecorded> for AuditRecordedEvent {
     }
 }
 
-pub async fn run<P: Provider + Clone>(p: P, contract: Address) -> Result<()> {
+pub async fn run<P: Provider + Clone>(
+    p: P,
+    contract: Address,
+    tx_opened_repo: Arc<dyn TxOpenedEventRepo>,
+    audit_recorded_repo: Arc<dyn AuditRecordedRepo>,
+) -> Result<()> {
     let filter = Filter::new().address(contract);
     loop {
         match p.subscribe_logs(&filter).await {
@@ -66,6 +74,13 @@ pub async fn run<P: Provider + Clone>(p: P, contract: Address) -> Result<()> {
                                     decoded.mode,
                                     decoded.expiresAt
                                 );
+                                let event = TxOpenedEvent::from(decoded.data);
+                                let repo = Arc::clone(&tx_opened_repo);
+                                tokio::spawn(async move {
+                                    if let Err(e) = repo.add_tx_opened(event).await {
+                                        eprintln!("Failed to add tx_opened: {e}");
+                                    }
+                                });
                             }
                         }
                         Some(&AuditRecorded::SIGNATURE_HASH) => {
@@ -74,6 +89,13 @@ pub async fn run<P: Provider + Clone>(p: P, contract: Address) -> Result<()> {
                                     "[AuditRecorded] txId={:?} auditor={:?} score={} count={}",
                                     decoded.txId, decoded.auditor, decoded.score, decoded.count
                                 );
+                                let event = AuditRecordedEvent::from(decoded.data);
+                                let repo = Arc::clone(&audit_recorded_repo);
+                                tokio::spawn(async move {
+                                    if let Err(e) = repo.add_audit_recorded(event).await {
+                                        eprintln!("Failed to add audit_recorded: {e}");
+                                    }
+                                });
                             }
                         }
                         Some(&TxFinalized::SIGNATURE_HASH) => {
@@ -88,8 +110,10 @@ pub async fn run<P: Provider + Clone>(p: P, contract: Address) -> Result<()> {
                     }
                 }
             }
-            Err(_e) => {}
+            Err(e) => {
+                eprintln!("Subscribe failed: {e}; retrying...");
+            }
         }
+        sleep(Duration::from_secs(4)).await;
     }
-    Ok(())
 }

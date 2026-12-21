@@ -84,18 +84,21 @@ func TestSessionServerMLKEMFlow(t *testing.T) {
 		t.Fatalf("invalid server mlkemPublicKey: %v", err)
 	}
 
-	// Step 2: encrypt PAYMENT-SIGNATURE and request body with server ML-KEM public key
+	// Step 2: encrypt PAYMENT-SIGNATURE and request body with server ML-KEM public key.
+	// Include the client's ML-KEM public key inside the sealed payment payload so the
+	// server can encrypt the response without out-of-band headers.
 	mldsaPub, ecdsaPub := wlt.GetMLDSAAndECDSAPublicKey()
 	payJSON, _ := json.Marshal(map[string]any{
-		"sessionId":      "",
-		"txId":           "tx-srv-mlkem",
-		"callCount":      1,
-		"amount":         ch.Amount,
-		"denom":          "uqor",
-		"sequence":       0,
-		"hybridTx":       json.RawMessage(`{"dummy":true}`),
-		"MLDSPublicKey":  mldsaPub,
-		"ECDSAPublicKey": ecdsaPub,
+		"sessionId":       "",
+		"txId":            "tx-srv-mlkem",
+		"callCount":       1,
+		"amount":          ch.Amount,
+		"denom":           "uqor",
+		"sequence":        0,
+		"hybridTx":        json.RawMessage(`{"dummy":true}`),
+		"MLDSPublicKey":   mldsaPub,
+		"ECDSAPublicKey":  ecdsaPub,
+		"mlkemPublicKey":  base64.StdEncoding.EncodeToString(wlt.KEMPublicKey()),
 	})
 	encPay, err := crypto.Encrypt([][]byte{serverKEMPub}, payJSON, crypto.X402Purpose, ch.ChainID)
 	if err != nil {
@@ -111,8 +114,6 @@ func TestSessionServerMLKEMFlow(t *testing.T) {
 		t.Fatalf("NewRequest: %v", err)
 	}
 	req.Header.Set("Content-Type", "application/octet-stream")
-	req.Header.Set(crypto.HeaderMLKEMEncrypted, "true")
-	req.Header.Set(crypto.HeaderMLKEMPublicKey, base64.StdEncoding.EncodeToString(wlt.KEMPublicKey()))
 	req.Header.Set("PAYMENT-SIGNATURE", base64.StdEncoding.EncodeToString(encPay))
 
 	resp2, err := httpSrv.Client().Do(req)
@@ -124,13 +125,13 @@ func TestSessionServerMLKEMFlow(t *testing.T) {
 		b, _ := io.ReadAll(resp2.Body)
 		t.Fatalf("expected 200, got %d: %s", resp2.StatusCode, string(b))
 	}
-	if resp2.Header.Get(crypto.HeaderMLKEMEncrypted) != "true" {
-		t.Fatalf("expected %s=true in response", crypto.HeaderMLKEMEncrypted)
-	}
 
 	encResp, err := io.ReadAll(resp2.Body)
 	if err != nil {
 		t.Fatalf("read encrypted response: %v", err)
+	}
+	if !crypto.IsEnvelope(encResp) {
+		t.Fatalf("expected QoreSeal envelope response")
 	}
 	plainResp, err := crypto.Decrypt(wlt.KEMKeyPair(), encResp, crypto.X402Purpose, ch.ChainID)
 	if err != nil {

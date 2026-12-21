@@ -1,4 +1,4 @@
-use std::{ time::Duration};
+use std::{ sync::Arc, time::Duration};
 
 use alloy::{
     primitives::{Address}, 
@@ -10,6 +10,8 @@ use alloy::{
 use tokio::time::sleep;
 use eyre::Result;
 use futures_util::StreamExt;
+
+use crate::store::models::{Agent, AgentRepo};
 
 sol! {  
     event AgentRegistered(
@@ -23,7 +25,8 @@ sol! {
 
 pub async fn run<P:Provider + Clone>(
     provider:P,
-    contract_address: Address
+    contract_address: Address,
+    agent_repo : Arc<dyn AgentRepo>
 )->Result<()>{
     let filter=Filter::new().address(contract_address);
     loop{
@@ -36,8 +39,21 @@ pub async fn run<P:Provider + Clone>(
                     if let Ok(decoded)=AgentRegistered::decode_log(&log.inner){
                         println!(
                             "agent={:?} score={} uri={}",
-                            decoded.agent, decoded.score, decoded.agentCardURI
+                            decoded.agent, decoded.score, decoded.agentCardURI, 
                         );
+                        let agent=Agent{
+                            address: decoded.agent,
+                            score: decoded.score,
+                            uri: decoded.agentCardURI.clone(),
+                            mldsa_pub_key_hash: decoded.mldsaPubKeyHash,
+                            mldsa_signature_hash: decoded.mldsaPubKeyHash
+                        };
+                        let repo=Arc::clone(&agent_repo);
+                        tokio::spawn(async move{
+                            if let Err(e)=repo.add_agent(agent).await{
+                                eprint!("Failed to add agent {e}")
+                            }
+                        });
                     }
                 }
             }

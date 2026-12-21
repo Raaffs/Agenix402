@@ -7,13 +7,13 @@ import (
 const (
 	// X402Purpose is the QoreSeal KDF purpose for x402 HTTP payloads.
 	X402Purpose = "x402"
-
-	// HeaderMLKEMEncrypted indicates the HTTP payload (and PAYMENT-SIGNATURE) is ML-KEM sealed.
-	HeaderMLKEMEncrypted = "X-MLKEM-Encrypted"
-
-	// HeaderMLKEMPublicKey carries the sender's base64-encoded ML-KEM-1024 public key.
-	HeaderMLKEMPublicKey = "X-MLKEM-Public-Key"
 )
+
+// IsEnvelope reports whether b is a QoreSeal v1 envelope.
+func IsEnvelope(b []byte) bool {
+	_, err := qoreseal.ParseEnvelope(b)
+	return err == nil
+}
 
 // DeriveKEMKeys derives a deterministic ML-KEM-1024 / X25519 key pair from a BIP-39 mnemonic and index.
 func DeriveKEMKeys(mnemonic string, index uint32) (qoreseal.SealKeyPair, error) {

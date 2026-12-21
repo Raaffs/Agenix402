@@ -127,12 +127,8 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 		}
 		if encryptReq {
 			req.Header.Set("Content-Type", "application/octet-stream")
-			req.Header.Set(crypto.HeaderMLKEMEncrypted, "true")
 		} else {
 			req.Header.Set("Content-Type", "application/json")
-		}
-		if c.Wallet != nil && len(c.Wallet.KEMPublicKey()) > 0 {
-			req.Header.Set(crypto.HeaderMLKEMPublicKey, base64.StdEncoding.EncodeToString(c.Wallet.KEMPublicKey()))
 		}
 		if c.SessionID != "" {
 			req.Header.Set("X-Session-ID", c.SessionID)
@@ -208,6 +204,9 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 			"MLDSPublicKey":  mldsaPubKey,
 			"ECDSAPublicKey": ecdsaPubKey,
 		}
+		if len(c.ServerKEMPubKey) > 0 && c.Wallet != nil && len(c.Wallet.KEMPublicKey()) > 0 {
+			payloadMap["mlkemPublicKey"] = base64.StdEncoding.EncodeToString(c.Wallet.KEMPublicKey())
+		}
 
 		payload, err := json.Marshal(payloadMap)
 		if err != nil {
@@ -236,13 +235,14 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 		return ServerReply{}, false, fmt.Errorf("unexpected status %d: %s", resp.StatusCode, string(b))
 	}
 
+	respBody, err := io.ReadAll(resp.Body)
+	if err != nil {
+		return ServerReply{}, false, fmt.Errorf("read response: %w", err)
+	}
+
 	var out ServerReply
-	if resp.Header.Get(crypto.HeaderMLKEMEncrypted) == "true" {
-		encResp, err := io.ReadAll(resp.Body)
-		if err != nil {
-			return ServerReply{}, false, fmt.Errorf("read encrypted response: %w", err)
-		}
-		plainResp, err := crypto.Decrypt(c.Wallet.KEMKeyPair(), encResp, crypto.X402Purpose, c.encryptionChainID())
+	if crypto.IsEnvelope(respBody) {
+		plainResp, err := crypto.Decrypt(c.Wallet.KEMKeyPair(), respBody, crypto.X402Purpose, c.encryptionChainID())
 		if err != nil {
 			return ServerReply{}, false, fmt.Errorf("decrypt response: %w", err)
 		}
@@ -250,7 +250,7 @@ func (c *SessionClient) SendCall(ctx context.Context, input string, basePay int6
 			return ServerReply{}, false, fmt.Errorf("decode response: %w", err)
 		}
 	} else {
-		if err := json.NewDecoder(resp.Body).Decode(&out); err != nil {
+		if err := json.Unmarshal(respBody, &out); err != nil {
 			return ServerReply{}, false, fmt.Errorf("decode response: %w", err)
 		}
 	}

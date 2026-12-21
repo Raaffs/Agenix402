@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use std::time::Duration;
 
 use alloy::{
@@ -7,6 +8,8 @@ use alloy::{
 use eyre::Result;
 use futures_util::StreamExt;
 use tokio::time::sleep;
+
+use crate::store::models::{Auditor, AuditorRepo};
 
 sol! {
     event AuditorRegistered(address indexed auditor, uint256 trustScore,string baseModel );
@@ -21,7 +24,7 @@ sol! {
 
 }
 
-pub async fn run<P: Provider + Clone>(p: P, contract: Address) -> Result<()> {
+pub async fn run<P: Provider + Clone>(p: P, contract: Address, auditor_repo:Arc<dyn AuditorRepo>) -> Result<()> {
     let filter = Filter::new().address(contract);
     loop {
         match p.subscribe_logs(&filter).await {
@@ -35,6 +38,17 @@ pub async fn run<P: Provider + Clone>(p: P, contract: Address) -> Result<()> {
                                     "[AuditorRegistered] auditor={:?} score={} baseModel={}",
                                     decoded.auditor, decoded.trustScore, decoded.baseModel
                                 );
+                                let auditor=Auditor{
+                                    address: decoded.auditor,
+                                    score: decoded.trustScore.wrapping_to(),
+                                    base_model: decoded.baseModel.clone()
+                                };
+                                let repo=Arc::clone(&auditor_repo);
+                                tokio::spawn(async move{
+                                    if let Err(e) = repo.add_auditor(vec![auditor]).await{
+                                        eprint!("Failed to add auditor {e}")
+                                    }
+                                }); 
                             }
                         }
                         Some(&AuditorStatusUpdated::SIGNATURE_HASH) => {
@@ -55,6 +69,15 @@ pub async fn run<P: Provider + Clone>(p: P, contract: Address) -> Result<()> {
                                     decoded.newScore,
                                     decoded.penalty
                                 );
+
+                                let repo = Arc::clone(&auditor_repo);
+                                let auditor = decoded.auditor;
+                                let new_score = decoded.newScore.to::<u64>();
+                                tokio::spawn(async move {
+                                    if let Err(e) = repo.update_auditor_score(auditor, new_score).await {
+                                        eprintln!("Failed to update auditor score for {auditor:?}: {e}");
+                                    }
+                                });
                             }
                         }
                         None => {}

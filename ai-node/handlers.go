@@ -12,6 +12,17 @@ import (
 	"qore402/common/crypto"
 )
 
+func (s *SessionServer) resolveClientKEMKey(_ *http.Request, pay PaymentHeaderPayload) []byte {
+	if pay.ClientKEMPublicKey == "" {
+		return nil
+	}
+	key, err := base64.StdEncoding.DecodeString(pay.ClientKEMPublicKey)
+	if err != nil || len(key) == 0 {
+		return nil
+	}
+	return key
+}
+
 func (s *SessionServer) handleEndpoint(w http.ResponseWriter, r *http.Request, infer func(context.Context, string) (string, error)) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "method not allowed", http.StatusMethodNotAllowed)
@@ -73,13 +84,12 @@ func (s *SessionServer) handleEndpoint(w http.ResponseWriter, r *http.Request, i
 		return
 	}
 
-	isEncrypted := r.Header.Get(crypto.HeaderMLKEMEncrypted) == "true"
-
 	rawJSON, err := base64.StdEncoding.DecodeString(sigHeader)
 	if err != nil {
 		http.Error(w, "invalid PAYMENT-SIGNATURE base64", http.StatusBadRequest)
 		return
 	}
+	isEncrypted := crypto.IsEnvelope(rawJSON)
 	if isEncrypted {
 		rawJSON, err = crypto.Decrypt(s.kemKeys, rawJSON, crypto.X402Purpose, s.chainID)
 		if err != nil {
@@ -111,29 +121,25 @@ func (s *SessionServer) handleEndpoint(w http.ResponseWriter, r *http.Request, i
 		return
 	}
 
+	bodyBytes, err := io.ReadAll(r.Body)
+	if err != nil {
+		http.Error(w, "read request body failed", http.StatusBadRequest)
+		return
+	}
+
 	var body struct {
 		Input string `json:"input"`
 	}
 	if isEncrypted {
-		encBody, err := io.ReadAll(r.Body)
-		if err != nil {
-			http.Error(w, "read encrypted body failed", http.StatusBadRequest)
-			return
-		}
-		plainBody, err := crypto.Decrypt(s.kemKeys, encBody, crypto.X402Purpose, s.chainID)
+		bodyBytes, err = crypto.Decrypt(s.kemKeys, bodyBytes, crypto.X402Purpose, s.chainID)
 		if err != nil {
 			http.Error(w, "decrypt request body failed", http.StatusBadRequest)
 			return
 		}
-		if err := json.Unmarshal(plainBody, &body); err != nil {
-			http.Error(w, "invalid request body", http.StatusBadRequest)
-			return
-		}
-	} else {
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			http.Error(w, "invalid request body", http.StatusBadRequest)
-			return
-		}
+	}
+	if err := json.Unmarshal(bodyBytes, &body); err != nil {
+		http.Error(w, "invalid request body", http.StatusBadRequest)
+		return
 	}
 
 	resultText, err := infer(r.Context(), body.Input)
@@ -181,12 +187,8 @@ func (s *SessionServer) handleEndpoint(w http.ResponseWriter, r *http.Request, i
 
 	w.Header().Set("X-Session-ID", sessionID)
 	if isEncrypted {
-		if clientKEMB64 := r.Header.Get(crypto.HeaderMLKEMPublicKey); clientKEMB64 != "" {
-			clientKEMPubKey, err := base64.StdEncoding.DecodeString(clientKEMB64)
-			if err != nil {
-				http.Error(w, "invalid "+crypto.HeaderMLKEMPublicKey, http.StatusBadRequest)
-				return
-			}
+		clientKEMPubKey := s.resolveClientKEMKey(r, pay)
+		if len(clientKEMPubKey) > 0 {
 			respBytes, err := json.Marshal(signedResp)
 			if err != nil {
 				http.Error(w, "marshal response failed", http.StatusInternalServerError)
@@ -197,7 +199,6 @@ func (s *SessionServer) handleEndpoint(w http.ResponseWriter, r *http.Request, i
 				http.Error(w, "encrypt response failed", http.StatusInternalServerError)
 				return
 			}
-			w.Header().Set(crypto.HeaderMLKEMEncrypted, "true")
 			w.Header().Set("Content-Type", "application/octet-stream")
 			_, _ = w.Write(encResp)
 			return

@@ -20,15 +20,16 @@ const (
 )
 
 type PaymentHeaderPayload struct {
-	SessionID      string `json:"sessionId"`
-	TxID           string `json:"txId"`
-	CallCount      int64  `json:"callCount"`
-	Amount         string `json:"amount"`
-	Denom          string `json:"denom"`
-	Sequence       uint64 `json:"sequence"`
-	HybridTx       any    `json:"hybridTx"`
-	MLDSAPublicKey string `json:"MLDSPublicKey"`
-	ECDSAPublicKey string `json:"ECDSAPublicKey"`
+	SessionID         string `json:"sessionId"`
+	TxID              string `json:"txId"`
+	CallCount         int64  `json:"callCount"`
+	Amount            string `json:"amount"`
+	Denom             string `json:"denom"`
+	Sequence          uint64 `json:"sequence"`
+	HybridTx          any    `json:"hybridTx"`
+	MLDSAPublicKey    string `json:"MLDSPublicKey"`
+	ECDSAPublicKey    string `json:"ECDSAPublicKey"`
+	ClientKEMPublicKey string `json:"mlkemPublicKey,omitempty"`
 }
 
 type SessionState struct {
