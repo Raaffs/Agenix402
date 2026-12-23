@@ -46,7 +46,7 @@ pub async fn run<P:Provider + Clone>(
                             score: decoded.score,
                             uri: decoded.agentCardURI.clone(),
                             mldsa_pub_key_hash: decoded.mldsaPubKeyHash,
-                            mldsa_signature_hash: decoded.mldsaPubKeyHash
+                            mldsa_signature_hash: decoded.mldsaSigHash
                         };
                         let repo=Arc::clone(&agent_repo);
                         tokio::spawn(async move{

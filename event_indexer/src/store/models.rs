@@ -3,6 +3,7 @@ use std::vec;
 use alloy::primitives::{Address, B256, FixedBytes, U256, fixed_bytes};
 use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Auditor{
@@ -66,24 +67,19 @@ pub trait AuditRecordedRepo: Send + Sync {
 }
 
 pub struct Repo{
-    pub agent: Box<dyn AgentRepo>,
-    pub auditor: Box<dyn AuditorRepo>,
-    pub tx_opened: Box<dyn TxOpenedEventRepo>,
-    pub audit_recorded: Box<dyn AuditRecordedRepo>,
+    pub agent: Arc<dyn AgentRepo>,
+    pub auditor: Arc<dyn AuditorRepo>,
+    pub tx_opened: Arc<dyn TxOpenedEventRepo>,
+    pub audit_recorded: Arc<dyn AuditRecordedRepo>,
 }
 
 impl Repo{
     pub fn new(
-        agent: impl AgentRepo +'static,
-        auditor: impl AuditorRepo +'static,
-        tx_open: impl TxOpenedEventRepo +'static,
-        audit_record: impl AuditRecordedRepo + 'static,
-    )->Self{
-        Self{
-            agent: Box::new(agent),
-            auditor: Box::new(auditor),
-            tx_opened: Box::new(tx_open),
-            audit_recorded: Box::new(audit_record),
-        }
-    }
+    agent: Arc<dyn AgentRepo>,
+    auditor: Arc<dyn AuditorRepo>,
+    tx_opened: Arc<dyn TxOpenedEventRepo>,
+    audit_recorded: Arc<dyn AuditRecordedRepo>,
+) -> Self {
+    Self { agent, auditor, tx_opened, audit_recorded }
+}
 }
